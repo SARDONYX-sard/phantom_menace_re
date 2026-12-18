@@ -303,7 +303,7 @@ fn cmd_disasm(iso_path: &Path, inner: &str, start: &str, count: usize) -> Result
     let image = pe.map()?;
     let start_offset = usize::try_from(rva)?;
     let code = image.get(start_offset..).ok_or("RVA outside image")?;
-    let ip = u64::from(pe.image_base) + u64::from(rva);
+    let ip = u64::from(pe.image_base.wrapping_add(rva));
     let mut decoder = Decoder::with_ip(32, code, ip, DecoderOptions::NONE);
     let mut formatter = IntelFormatter::new();
     let mut text = String::new();
@@ -316,8 +316,8 @@ fn cmd_disasm(iso_path: &Path, inner: &str, start: &str, count: usize) -> Result
         decoder.decode_out(&mut instruction);
         text.clear();
         formatter.format(&instruction, &mut text);
-        let at = usize::try_from(instruction.ip() - ip)?;
-        let bytes: String = code[at..at + instruction.len()]
+        let at = usize::try_from(instruction.ip().saturating_sub(ip))?;
+        let bytes: String = code[at..at.saturating_add(instruction.len())]
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
