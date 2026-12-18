@@ -7,13 +7,13 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-[dependencies]
+# Everything is used only by the 32-bit Windows build; other targets build
+# a stub that explains how to build the loader.
+[target.'cfg(all(windows, target_arch = "x86"))'.dependencies]
 pmre_image.workspace = true
 pmre_ishield.workspace = true
 pmre_pe.workspace = true
 pmre_vfs.workspace = true
-
-[target.'cfg(windows)'.dependencies]
 eframe.workspace = true
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
