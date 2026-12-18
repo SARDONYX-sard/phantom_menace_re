@@ -42,7 +42,7 @@ pub struct ImportInfo {
     pub unresolved: bool,
 }
 
-struct Arena {
+pub struct Arena {
     base: usize,
     infos: Vec<ImportInfo>,
     /// (importer, dll, name) -> stub address, so repeated lookups reuse stubs.
@@ -54,7 +54,7 @@ static COUNTS: [AtomicU32; MAX_STUBS] = [const { AtomicU32::new(0) }; MAX_STUBS]
 static RECENT_CALLS: [AtomicU32; RECENT] = [const { AtomicU32::new(u32::MAX) }; RECENT];
 static RECENT_POS: AtomicU32 = AtomicU32::new(0);
 
-fn lock() -> std::sync::MutexGuard<'static, Option<Arena>> {
+pub fn lock() -> std::sync::MutexGuard<'static, Option<Arena>> {
     ARENA.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -138,7 +138,7 @@ extern "stdcall" fn on_call(index: u32) {
     let pos = RECENT_POS.fetch_add(1, Ordering::Relaxed);
     RECENT_CALLS[usize::try_from(pos).unwrap_or(0) % RECENT].store(index, Ordering::Relaxed);
 
-    if count <= LOGGED_CALLS {
+    if count <= LOGGED_CALLS && !super::log::is_quiet() {
         let guard = lock();
         let Some(info) = guard.as_ref().and_then(|a| a.infos.get(slot)) else {
             return;

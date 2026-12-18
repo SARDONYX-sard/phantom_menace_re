@@ -25,6 +25,8 @@ commands:
   pe <PATH-IN-IMAGE>       dump PE headers, sections, imports and exports
   disasm <PATH-IN-IMAGE> <RVA|EXPORT> [COUNT]
                            disassemble COUNT (default 60) instructions
+  extract <PATH-IN-IMAGE> --out FILE
+                           copy one file out of the image
   z <PATH-IN-IMAGE> [--out DIR]
                            expand an InstallShield 3 .Z archive in memory and
                            print sizes and SHA-256 (writes files only with --out)
@@ -257,6 +259,16 @@ fn cmd_pe(iso_path: &Path, inner: &str) -> Result<()> {
     Ok(())
 }
 
+/// Copies one file out of the image, for analysis with other tools.
+fn cmd_extract(iso_path: &Path, inner: &str, out: &Path) -> Result<()> {
+    let mut iso = open_image(iso_path)?;
+    let entry = iso.find(inner)?;
+    let data = iso.read_file(&entry)?;
+    std::fs::write(out, &data)?;
+    println!("{} -> {} ({} bytes)", entry.path, out.display(), data.len());
+    Ok(())
+}
+
 fn cmd_z(iso_path: &Path, inner: &str, out_dir: Option<&Path>) -> Result<()> {
     let mut iso = open_image(iso_path)?;
     let entry = iso.find(inner)?;
@@ -349,6 +361,14 @@ fn run() -> Result<()> {
                 .ok_or("disasm needs an RVA or export name")?;
             let count = args.positional.get(2).map_or(Ok(60), |c| c.parse())?;
             cmd_disasm(&resolve_iso(&args)?, inner, start, count)
+        }
+        "extract" => {
+            let inner = args
+                .positional
+                .first()
+                .ok_or("extract needs a path inside the image")?;
+            let out = args.out.as_deref().ok_or("extract needs --out FILE")?;
+            cmd_extract(&resolve_iso(&args)?, inner, out)
         }
         "z" => {
             let inner = args

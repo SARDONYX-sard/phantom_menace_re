@@ -8,6 +8,7 @@
 #![allow(clippy::cast_possible_truncation)]
 
 mod app;
+mod com;
 mod ddraw;
 mod files;
 mod hle;
@@ -17,6 +18,7 @@ mod present;
 mod registry;
 mod state;
 mod stubs;
+mod surface;
 mod text;
 mod veh;
 

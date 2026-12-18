@@ -1,5 +1,6 @@
 //! Log file plus stderr echo. Lines carry the elapsed time and thread id.
 
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::fmt;
 use std::fs::File;
@@ -15,6 +16,36 @@ static FILE: OnceLock<Mutex<File>> = OnceLock::new();
 /// Recent lines for the window.
 static RECENT: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
 const RECENT_LINES: usize = 400;
+/// Held for the whole of [`write`], so a thread that suspends another can
+/// make sure the target is not inside the logger (see [`quiesce`]).
+static GATE: Mutex<()> = Mutex::new(());
+
+thread_local! {
+    /// Non-zero while this thread keeps another thread suspended: logging
+    /// could then wait on a lock the suspended thread holds.
+    static QUIET: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Takes the logger's lock; while it is held no thread is inside [`write`].
+pub fn quiesce() -> std::sync::MutexGuard<'static, ()> {
+    GATE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Marks that the calling thread suspended (`+1`) or resumed (`-1`) a thread.
+pub fn adjust_quiet(suspended: bool) {
+    QUIET.with(|q| {
+        q.set(if suspended {
+            q.get().saturating_add(1)
+        } else {
+            q.get().saturating_sub(1)
+        });
+    });
+}
+
+/// Whether the calling thread must not log now.
+pub fn is_quiet() -> bool {
+    QUIET.with(Cell::get) > 0
+}
 
 pub fn init(path: &Path) -> std::io::Result<()> {
     START.get_or_init(Instant::now);
@@ -27,6 +58,10 @@ pub fn init(path: &Path) -> std::io::Result<()> {
 }
 
 pub fn write(args: fmt::Arguments<'_>) {
+    if is_quiet() {
+        return;
+    }
+    let _gate = quiesce();
     let elapsed = START.get_or_init(Instant::now).elapsed().as_secs_f64();
     // SAFETY: GetCurrentThreadId has no preconditions.
     let thread = unsafe { GetCurrentThreadId() };

@@ -5,7 +5,7 @@ use std::ffi::CString;
 use pmre_pe::ImportName;
 use windows_sys::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, SetLastError};
 use windows_sys::Win32::System::LibraryLoader as ll;
-use windows_sys::Win32::System::Threading::ExitProcess;
+use windows_sys::Win32::System::Threading::{ExitProcess, ResumeThread, SuspendThread};
 
 use super::log::log;
 use super::{ddraw, files, modules, present, registry, state, stubs, text};
@@ -48,6 +48,8 @@ pub fn lookup(dll: &str, name: &str) -> Option<u32> {
         }
         ("kernel32", "GetCommandLineA") => get_command_line_a as *const () as usize,
         ("kernel32", "ExitProcess") => exit_process as *const () as usize,
+        ("kernel32", "SuspendThread") => suspend_thread as *const () as usize,
+        ("kernel32", "ResumeThread") => resume_thread as *const () as usize,
         ("kernel32", "AllocConsole") => keep_console as *const () as usize,
         ("kernel32", "FreeConsole") => keep_console as *const () as usize,
         ("user32", "FindWindowA") => find_window_a as *const () as usize,
@@ -234,4 +236,33 @@ unsafe extern "system" fn keep_console() -> i32 {
 /// `CString` for a path known not to contain NUL.
 pub fn c_string(s: &str) -> CString {
     CString::new(s.replace('\0', "")).unwrap_or_default()
+}
+
+/// `SuspendThread` that never stops a thread inside the loader's logging.
+///
+/// Miles Sound System's timer thread suspends the game thread around its
+/// callbacks. Were the game thread stopped while holding the log or stub
+/// lock, the next log line from the timer thread would wait forever. The
+/// locks are taken before suspending, and the calling thread stays quiet
+/// until it resumes the thread.
+unsafe extern "system" fn suspend_thread(thread: usize) -> u32 {
+    let stubs_guard = stubs::lock();
+    let log_guard = super::log::quiesce();
+    // SAFETY: handle passed through unchanged.
+    let previous = unsafe { SuspendThread(thread as _) };
+    drop(log_guard);
+    drop(stubs_guard);
+    if previous != u32::MAX {
+        super::log::adjust_quiet(true);
+    }
+    previous
+}
+
+unsafe extern "system" fn resume_thread(thread: usize) -> u32 {
+    // SAFETY: handle passed through unchanged.
+    let previous = unsafe { ResumeThread(thread as _) };
+    if previous != u32::MAX {
+        super::log::adjust_quiet(false);
+    }
+    previous
 }
