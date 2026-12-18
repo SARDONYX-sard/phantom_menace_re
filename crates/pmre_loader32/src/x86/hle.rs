@@ -8,7 +8,7 @@ use windows_sys::Win32::System::LibraryLoader as ll;
 use windows_sys::Win32::System::Threading::{ExitProcess, ResumeThread, SuspendThread};
 
 use super::log::log;
-use super::{ddraw, files, modules, present, registry, state, stubs, text};
+use super::{ddraw, dinput, files, modules, present, registry, state, stubs, text, window};
 
 /// Rust implementation for `dll!name`, if any.
 pub fn lookup(dll: &str, name: &str) -> Option<u32> {
@@ -53,6 +53,13 @@ pub fn lookup(dll: &str, name: &str) -> Option<u32> {
         ("kernel32", "AllocConsole") => keep_console as *const () as usize,
         ("kernel32", "FreeConsole") => keep_console as *const () as usize,
         ("user32", "FindWindowA") => find_window_a as *const () as usize,
+        ("user32", "SetCursorPos") => set_cursor_pos as *const () as usize,
+        ("user32", "CreateWindowExA") => window::create_window_ex_a as *const () as usize,
+        ("user32", "ShowWindow") => window::show_window as *const () as usize,
+        ("user32", "SetWindowPos") => window::set_window_pos as *const () as usize,
+        ("user32", "SetForegroundWindow") => window::set_foreground_window as *const () as usize,
+        ("user32", "ClipCursor") => clip_cursor as *const () as usize,
+        ("dinput", "DirectInputCreateA") => dinput::direct_input_create_a as *const () as usize,
         ("ddraw", "DirectDrawCreate") => ddraw::direct_draw_create as *const () as usize,
         ("ddraw", "DirectDrawEnumerateA") => ddraw::direct_draw_enumerate_a as *const () as usize,
         ("advapi32", "RegOpenKeyExA") => registry::reg_open_key_ex_a as *const () as usize,
@@ -265,4 +272,15 @@ unsafe extern "system" fn resume_thread(thread: usize) -> u32 {
         super::log::adjust_quiet(false);
     }
     previous
+}
+
+/// The game re-centres the real cursor for mouse look; the desktop cursor
+/// stays where the user put it (mouse input comes from the window).
+unsafe extern "system" fn set_cursor_pos(_x: i32, _y: i32) -> i32 {
+    1
+}
+
+/// Confining the real cursor to the game's (hidden) window is skipped.
+unsafe extern "system" fn clip_cursor(_rect: *const u8) -> i32 {
+    1
 }

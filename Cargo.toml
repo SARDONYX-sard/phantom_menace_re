@@ -32,6 +32,10 @@ cast_possible_truncation = "warn"
 [profile.dev.package."*"]
 opt-level = 2
 
+# The loader's software rasterizer is unusably slow without optimizations.
+[profile.dev.package.pmre_loader32]
+opt-level = 2
+
 # Expanding BIG.Z takes ~30x longer without optimizations.
 [profile.dev.package.pmre_ishield]
 opt-level = 3

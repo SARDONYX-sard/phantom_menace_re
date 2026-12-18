@@ -9,18 +9,24 @@
 
 mod app;
 mod com;
+mod d3d;
 mod ddraw;
+mod dinput;
 mod files;
+mod fonts;
 mod hle;
+mod input;
 mod log;
 mod modules;
 mod present;
+mod raster;
 mod registry;
 mod state;
 mod stubs;
 mod surface;
 mod text;
 mod veh;
+mod window;
 
 use std::error::Error;
 use std::fs::File;
@@ -91,7 +97,10 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let data = args.data.canonicalize()?;
     log::init(&data.join("logs").join("loader32.log"))?;
     log!("pmre_loader32 {}", env!("CARGO_PKG_VERSION"));
-    log!("reserved WMAIN.EXE range: {}", reservation != 0);
+    log!("reserved WMAIN.EXE range: {reservation}");
+    if !reservation {
+        modules::log_region(WMAIN_BASE, WMAIN_SIZE);
+    }
     log!("image: {}", args.iso.display());
     log!("data directory (saves, settings, logs): {}", data.display());
     veh::install();
@@ -106,7 +115,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                 publish_test_pattern();
                 return;
             }
-            if let Err(e) = start_game(&args, &data, reservation) {
+            if let Err(e) = start_game(&args, &data) {
                 log!("game failed to start: {e}");
                 present::set_state(present::GameState::Failed(e.to_string()));
             }
@@ -158,11 +167,7 @@ fn publish_test_pattern() {
     log!("published test pattern");
 }
 
-fn start_game(
-    args: &Args,
-    data: &std::path::Path,
-    reservation: usize,
-) -> Result<(), Box<dyn Error>> {
+fn start_game(args: &Args, data: &std::path::Path) -> Result<(), Box<dyn Error>> {
     let file =
         File::open(&args.iso).map_err(|e| format!("cannot open {}: {e}", args.iso.display()))?;
     let mut iso = IsoImage::open(BufReader::with_capacity(1 << 20, file.try_clone()?))?;
@@ -210,6 +215,8 @@ fn start_game(
 
     vfs.mount_host(&format!("{INSTALL_ROOT}\\SAVE"), data.join("save"));
     vfs.mount_host(&format!("{INSTALL_ROOT}\\OBI.INI"), data.join("obi.ini"));
+    let cache = data.join("cache");
+    fonts::mount(&mut vfs, &cache);
 
     let exe_path = format!("{INSTALL_ROOT}\\{GAME_EXE}");
     let mut command_line = format!("\"{exe_path}\"");
@@ -226,7 +233,10 @@ fn start_game(
     });
     log!("virtual install {INSTALL_ROOT}, virtual CD {CD_ROOT}, command line {command_line}");
 
-    modules::release_reservation(reservation);
+    if let Err(e) = fonts::ensure(&cache) {
+        log!("system font: {e}");
+    }
+
     modules::load(&exe_path)?;
     let exe = modules::executable().ok_or("executable not registered")?;
     log!("starting {GAME_EXE} at {:#010x}", exe.entry);

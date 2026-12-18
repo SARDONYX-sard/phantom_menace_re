@@ -51,6 +51,8 @@ impl LoaderApp {
 impl eframe::App for LoaderApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        let focused = ctx.input(|i| i.focused);
+        super::input::feed(&ctx, focused);
         self.update_texture(&ctx);
         let state = present::state();
 

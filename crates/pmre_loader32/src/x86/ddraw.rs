@@ -286,15 +286,21 @@ unsafe extern "system" fn dd_query_interface(
         Some(g) if g == IID_UNKNOWN || g == IID_DIRECTDRAW => 1,
         Some(g) if g == IID_DIRECTDRAW2 => 2,
         Some(g) if g == IID_DIRECTDRAW4 => 4,
+        Some(g) if g == IID_DIRECT3D3 => {
+            log!(
+                "IDirectDraw{}::QueryInterface -> IDirect3D3",
+                view.inner.version
+            );
+            let d3d = super::d3d::create_direct3d(Arc::clone(&view.inner.dd));
+            // SAFETY: out parameter from the game.
+            unsafe { com::write_out(out, d3d) };
+            return S_OK;
+        }
         other => {
             log!(
                 "IDirectDraw::QueryInterface({}) unsupported{}",
                 other.map_or_else(|| "null".to_owned(), |g| g.to_string()),
-                if other == Some(IID_DIRECT3D3) {
-                    " (IDirect3D3: not implemented yet)"
-                } else {
-                    ""
-                }
+                ""
             );
             // SAFETY: out parameter from the game.
             unsafe { com::write_out::<c_void>(out, std::ptr::null_mut()) };

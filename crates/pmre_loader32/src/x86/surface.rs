@@ -56,6 +56,7 @@ pub const DDSCAPS_MIPMAP: u32 = 0x40_0000;
 pub const DDSCAPS_LOCALVIDMEM: u32 = 0x1000_0000;
 
 // DDPIXELFORMAT flags.
+pub const DDPF_ALPHAPIXELS: u32 = 0x1;
 pub const DDPF_PALETTEINDEXED8: u32 = 0x20;
 pub const DDPF_RGB: u32 = 0x40;
 pub const DDPF_ZBUFFER: u32 = 0x400;
@@ -673,6 +674,15 @@ unsafe fn me<'a>(this: This) -> &'a Iface<Surface> {
     unsafe { &*this }
 }
 
+/// The surface's `QueryInterface`, for interfaces that forward to it.
+///
+/// # Safety
+/// As for a call from the game.
+pub unsafe fn query_interface_raw(this: This, riid: *const Guid, out: *mut *mut c_void) -> i32 {
+    // SAFETY: per the contract above.
+    unsafe { query_interface(this, riid, out) }
+}
+
 unsafe extern "system" fn query_interface(
     this: This,
     riid: *const Guid,
@@ -695,6 +705,13 @@ unsafe extern "system" fn query_interface(
             unsafe { me(this) }.add_ref();
             // SAFETY: out parameter from the game.
             unsafe { com::write_out(out, this) };
+            S_OK
+        }
+        Some(g) if g == super::d3d::IID_D3D_TEXTURE2 => {
+            // SAFETY: `this` is live.
+            let surface = ComRef::from_borrowed(unsafe { me(this) });
+            // SAFETY: out parameter from the game.
+            unsafe { com::write_out(out, super::d3d::texture_interface(&surface)) };
             S_OK
         }
         other => {

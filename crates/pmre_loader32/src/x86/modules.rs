@@ -8,8 +8,7 @@ use pmre_vfs::{FileData, INSTALL_ROOT, Node, Resolved};
 use windows_sys::Win32::System::Diagnostics::Debug::FlushInstructionCache;
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryA};
 use windows_sys::Win32::System::Memory::{
-    MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_EXECUTE_READWRITE, PAGE_READWRITE, VirtualAlloc,
-    VirtualFree, VirtualProtect,
+    MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, PAGE_READWRITE, VirtualAlloc, VirtualProtect,
 };
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
@@ -65,7 +64,9 @@ pub fn containing(address: u32) -> Option<(String, u32)> {
 
 /// The first module loaded (the executable).
 pub fn executable() -> Option<Module> {
-    modules().first().cloned()
+    let path = &state::get().exe_path;
+    let name = path.rsplit('\\').next().unwrap_or(path);
+    by_name(name)
 }
 
 /// Whether `dll` names a PE file in the virtual install directory.
@@ -175,26 +176,66 @@ pub fn load(path: &str) -> Result<u32, String> {
     Ok(base)
 }
 
-/// Reserves (without committing) an address range. Returns the reservation
-/// or null if the range is taken.
-pub fn reserve(base: u32, size: u32) -> usize {
-    // SAFETY: plain reservation; the result is checked by the caller.
-    unsafe {
+/// The range reserved by [`reserve`]: (base, size).
+static RESERVATION: std::sync::Mutex<Option<(u32, u32)>> = std::sync::Mutex::new(None);
+
+/// Reserves (without committing) an address range for a module loaded
+/// later, so that other allocations cannot take its preferred base. Returns
+/// whether the range was free.
+pub fn reserve(base: u32, size: u32) -> bool {
+    // SAFETY: plain reservation; the result is checked.
+    let ptr = unsafe {
         VirtualAlloc(
             base as usize as *const _,
             size as usize,
             MEM_RESERVE,
             PAGE_READWRITE,
-        ) as usize
+        )
+    };
+    if ptr.is_null() {
+        return false;
+    }
+    *RESERVATION.lock().unwrap_or_else(|e| e.into_inner()) = Some((base, size));
+    true
+}
+
+/// Logs what occupies an address range (diagnostics for a failed
+/// reservation).
+pub fn log_region(base: u32, size: u32) {
+    use windows_sys::Win32::System::Memory::{MEMORY_BASIC_INFORMATION, VirtualQuery};
+    let mut at = base as usize;
+    let end = at.saturating_add(size as usize);
+    while at < end {
+        // SAFETY: VirtualQuery only reads the address space layout.
+        let mut info: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
+        let n = unsafe {
+            VirtualQuery(
+                at as *const _,
+                &mut info,
+                size_of::<MEMORY_BASIC_INFORMATION>(),
+            )
+        };
+        if n == 0 {
+            break;
+        }
+        log!(
+            "  {:#010x}+{:#x}: state {:#x} type {:#x} allocation base {:#010x}",
+            info.BaseAddress as usize,
+            info.RegionSize,
+            info.State,
+            info.Type,
+            info.AllocationBase as usize
+        );
+        at = (info.BaseAddress as usize).saturating_add(info.RegionSize.max(0x1000));
     }
 }
 
-/// Releases a range returned by [`reserve`].
-pub fn release_reservation(reservation: usize) {
-    if reservation != 0 {
-        // SAFETY: the reservation was made by `reserve` and is not in use.
-        unsafe { VirtualFree(reservation as *mut _, 0, MEM_RELEASE) };
-    }
+/// Whether `base..base + size` lies in the range [`reserve`] took.
+fn is_reserved(base: u32, size: u32) -> bool {
+    RESERVATION
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .is_some_and(|(b, s)| base == b && size <= s)
 }
 
 fn read(data: &FileData) -> std::io::Result<Vec<u8>> {
@@ -202,16 +243,33 @@ fn read(data: &FileData) -> std::io::Result<Vec<u8>> {
 }
 
 fn allocate(preferred: u32, size: u32) -> Result<u32, String> {
+    let size_u32 = size;
     let size = usize::try_from(size).map_err(|_| "image too large")?;
-    // SAFETY: plain allocations; results are checked for null.
-    let mut ptr = unsafe {
-        VirtualAlloc(
-            preferred as usize as *const _,
-            size,
-            MEM_COMMIT | MEM_RESERVE,
-            PAGE_READWRITE,
-        )
-    };
+    // Committing inside the range reserved earlier (see `reserve`) keeps
+    // the preferred base even if other threads have allocated since.
+    let mut ptr = std::ptr::null_mut();
+    if is_reserved(preferred, size_u32) {
+        // SAFETY: commits pages of our own reservation.
+        ptr = unsafe {
+            VirtualAlloc(
+                preferred as usize as *const _,
+                size,
+                MEM_COMMIT,
+                PAGE_READWRITE,
+            )
+        };
+    }
+    if ptr.is_null() {
+        // SAFETY: as above.
+        ptr = unsafe {
+            VirtualAlloc(
+                preferred as usize as *const _,
+                size,
+                MEM_COMMIT | MEM_RESERVE,
+                PAGE_READWRITE,
+            )
+        };
+    }
     if ptr.is_null() {
         // SAFETY: as above.
         ptr = unsafe {

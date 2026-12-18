@@ -1,0 +1,295 @@
+//! Keyboard and mouse input from the launcher window, in the form
+//! DirectInput reports it: DIK scan codes, relative mouse motion, and
+//! buffered events with timestamps and sequence numbers.
+
+use std::collections::VecDeque;
+use std::sync::{Mutex, MutexGuard};
+use std::time::Instant;
+
+use eframe::egui;
+
+/// Events kept per device for buffered reads (DIPROP_BUFFERSIZE).
+const QUEUE_LIMIT: usize = 256;
+
+/// One buffered event (`DIDEVICEOBJECTDATA`).
+#[derive(Clone, Copy, Debug)]
+pub struct Event {
+    pub offset: u32,
+    pub data: u32,
+    pub time: u32,
+    pub sequence: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Device {
+    Keyboard,
+    Mouse,
+}
+
+struct State {
+    keys: [bool; 256],
+    buttons: [bool; 8],
+    /// Motion not yet reported by `GetDeviceState`.
+    motion: [i32; 3],
+    keyboard: VecDeque<Event>,
+    mouse: VecDeque<Event>,
+    sequence: u32,
+    /// Modifier state last seen in the window.
+    modifiers: egui::Modifiers,
+}
+
+static STATE: Mutex<State> = Mutex::new(State {
+    keys: [false; 256],
+    buttons: [false; 8],
+    motion: [0; 3],
+    keyboard: VecDeque::new(),
+    mouse: VecDeque::new(),
+    sequence: 0,
+    modifiers: egui::Modifiers::NONE,
+});
+
+static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+
+fn lock() -> MutexGuard<'static, State> {
+    STATE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn now_ms() -> u32 {
+    START.get_or_init(Instant::now).elapsed().as_millis() as u32
+}
+
+impl State {
+    fn push(&mut self, device: Device, offset: u32, data: u32) {
+        self.sequence = self.sequence.wrapping_add(1);
+        let event = Event {
+            offset,
+            data,
+            time: now_ms(),
+            sequence: self.sequence,
+        };
+        let queue = match device {
+            Device::Keyboard => &mut self.keyboard,
+            Device::Mouse => &mut self.mouse,
+        };
+        if queue.len() >= QUEUE_LIMIT {
+            queue.pop_front();
+        }
+        queue.push_back(event);
+    }
+
+    fn key(&mut self, dik: u8, down: bool) {
+        let slot = &mut self.keys[usize::from(dik)];
+        if *slot != down {
+            *slot = down;
+            self.push(
+                Device::Keyboard,
+                u32::from(dik),
+                if down { 0x80 } else { 0 },
+            );
+        }
+    }
+}
+
+/// The keyboard as `GetDeviceState` reports it: 0x80 for keys held down.
+pub fn keyboard_state() -> [u8; 256] {
+    lock().keys.map(|down| if down { 0x80 } else { 0 })
+}
+
+/// Mouse motion since the previous call, and the buttons held down.
+pub fn take_mouse_state() -> ([i32; 3], [bool; 8]) {
+    let mut state = lock();
+    let motion = std::mem::take(&mut state.motion);
+    (motion, state.buttons)
+}
+
+/// Removes (or with `peek`, copies) up to `max` buffered events.
+pub fn take_events(device: Device, max: usize, peek: bool) -> Vec<Event> {
+    let mut state = lock();
+    let queue = match device {
+        Device::Keyboard => &mut state.keyboard,
+        Device::Mouse => &mut state.mouse,
+    };
+    let n = max.min(queue.len());
+    if peek {
+        queue.iter().take(n).copied().collect()
+    } else {
+        queue.drain(..n).collect()
+    }
+}
+
+/// Number of buffered events.
+pub fn pending(device: Device) -> usize {
+    let state = lock();
+    match device {
+        Device::Keyboard => state.keyboard.len(),
+        Device::Mouse => state.mouse.len(),
+    }
+}
+
+/// Mouse offsets in `DIMOUSESTATE`.
+const DIMOFS_X: u32 = 0;
+const DIMOFS_Y: u32 = 4;
+const DIMOFS_Z: u32 = 8;
+const DIMOFS_BUTTON0: u32 = 12;
+
+/// Takes the window's input events for this frame. `capture` says whether
+/// the game should receive them (the window is focused).
+pub fn feed(ctx: &egui::Context, capture: bool) {
+    let mut state = lock();
+    ctx.input(|i| {
+        if !capture {
+            // Release everything so no key stays stuck while unfocused.
+            for dik in 0..=255u8 {
+                state.key(dik, false);
+            }
+            return;
+        }
+        for (held, dik) in [
+            (i.modifiers.shift, DIK_LSHIFT),
+            (i.modifiers.ctrl, DIK_LCONTROL),
+            (i.modifiers.alt, DIK_LMENU),
+        ] {
+            state.key(dik, held);
+        }
+        state.modifiers = i.modifiers;
+        for event in &i.events {
+            match event {
+                egui::Event::Key {
+                    key,
+                    physical_key,
+                    pressed,
+                    repeat: false,
+                    ..
+                } => {
+                    if let Some(dik) = dik_for(physical_key.unwrap_or(*key)) {
+                        state.key(dik, *pressed);
+                    }
+                }
+                egui::Event::MouseMoved(delta) => {
+                    let (dx, dy) = (delta.x.round() as i32, delta.y.round() as i32);
+                    state.motion[0] = state.motion[0].saturating_add(dx);
+                    state.motion[1] = state.motion[1].saturating_add(dy);
+                    if dx != 0 {
+                        state.push(Device::Mouse, DIMOFS_X, dx as u32);
+                    }
+                    if dy != 0 {
+                        state.push(Device::Mouse, DIMOFS_Y, dy as u32);
+                    }
+                }
+                egui::Event::MouseWheel { delta, .. } => {
+                    let dz = (delta.y * 120.0).round() as i32;
+                    if dz != 0 {
+                        state.motion[2] = state.motion[2].saturating_add(dz);
+                        state.push(Device::Mouse, DIMOFS_Z, dz as u32);
+                    }
+                }
+                egui::Event::PointerButton {
+                    button, pressed, ..
+                } => {
+                    let index = match button {
+                        egui::PointerButton::Primary => 0,
+                        egui::PointerButton::Secondary => 1,
+                        egui::PointerButton::Middle => 2,
+                        egui::PointerButton::Extra1 => 3,
+                        egui::PointerButton::Extra2 => 4,
+                    };
+                    if state.buttons[index] != *pressed {
+                        state.buttons[index] = *pressed;
+                        state.push(
+                            Device::Mouse,
+                            DIMOFS_BUTTON0.saturating_add(index as u32),
+                            if *pressed { 0x80 } else { 0 },
+                        );
+                    }
+                }
+                _ => {}
+            }
+        }
+    });
+}
+
+const DIK_LCONTROL: u8 = 0x1D;
+const DIK_LSHIFT: u8 = 0x2A;
+const DIK_LMENU: u8 = 0x38;
+
+/// DirectInput scan code of a key (US layout positions).
+fn dik_for(key: egui::Key) -> Option<u8> {
+    use egui::Key as K;
+    Some(match key {
+        K::Escape => 0x01,
+        K::Num1 => 0x02,
+        K::Num2 => 0x03,
+        K::Num3 => 0x04,
+        K::Num4 => 0x05,
+        K::Num5 => 0x06,
+        K::Num6 => 0x07,
+        K::Num7 => 0x08,
+        K::Num8 => 0x09,
+        K::Num9 => 0x0A,
+        K::Num0 => 0x0B,
+        K::Minus => 0x0C,
+        K::Equals => 0x0D,
+        K::Backspace => 0x0E,
+        K::Tab => 0x0F,
+        K::Q => 0x10,
+        K::W => 0x11,
+        K::E => 0x12,
+        K::R => 0x13,
+        K::T => 0x14,
+        K::Y => 0x15,
+        K::U => 0x16,
+        K::I => 0x17,
+        K::O => 0x18,
+        K::P => 0x19,
+        K::OpenBracket => 0x1A,
+        K::CloseBracket => 0x1B,
+        K::Enter => 0x1C,
+        K::A => 0x1E,
+        K::S => 0x1F,
+        K::D => 0x20,
+        K::F => 0x21,
+        K::G => 0x22,
+        K::H => 0x23,
+        K::J => 0x24,
+        K::K => 0x25,
+        K::L => 0x26,
+        K::Semicolon => 0x27,
+        K::Quote => 0x28,
+        K::Backtick => 0x29,
+        K::Backslash => 0x2B,
+        K::Z => 0x2C,
+        K::X => 0x2D,
+        K::C => 0x2E,
+        K::V => 0x2F,
+        K::B => 0x30,
+        K::N => 0x31,
+        K::M => 0x32,
+        K::Comma => 0x33,
+        K::Period => 0x34,
+        K::Slash => 0x35,
+        K::Space => 0x39,
+        K::F1 => 0x3B,
+        K::F2 => 0x3C,
+        K::F3 => 0x3D,
+        K::F4 => 0x3E,
+        K::F5 => 0x3F,
+        K::F6 => 0x40,
+        K::F7 => 0x41,
+        K::F8 => 0x42,
+        K::F9 => 0x43,
+        K::F10 => 0x44,
+        K::F11 => 0x57,
+        K::F12 => 0x58,
+        K::Home => 0xC7,
+        K::ArrowUp => 0xC8,
+        K::PageUp => 0xC9,
+        K::ArrowLeft => 0xCB,
+        K::ArrowRight => 0xCD,
+        K::End => 0xCF,
+        K::ArrowDown => 0xD0,
+        K::PageDown => 0xD1,
+        K::Insert => 0xD2,
+        K::Delete => 0xD3,
+        _ => return None,
+    })
+}
