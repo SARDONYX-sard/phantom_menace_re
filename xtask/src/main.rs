@@ -23,6 +23,8 @@ commands:
   ls                       list every file in the image
   manifest [--out FILE]    write a JSON manifest (path, size, SHA-256) of the image
   pe <PATH-IN-IMAGE>       dump PE headers, sections, imports and exports
+  disasm <PATH-IN-IMAGE> <RVA|EXPORT> [COUNT]
+                           disassemble COUNT (default 60) instructions
   z <PATH-IN-IMAGE> [--out DIR]
                            expand an InstallShield 3 .Z archive in memory and
                            print sizes and SHA-256 (writes files only with --out)
@@ -283,6 +285,47 @@ fn cmd_z(iso_path: &Path, inner: &str, out_dir: Option<&Path>) -> Result<()> {
     Ok(())
 }
 
+fn cmd_disasm(iso_path: &Path, inner: &str, start: &str, count: usize) -> Result<()> {
+    use iced_x86::{Decoder, DecoderOptions, Formatter, Instruction, IntelFormatter};
+
+    let mut iso = open_image(iso_path)?;
+    let entry = iso.find(inner)?;
+    let data = iso.read_file(&entry)?;
+    let pe = PeImage::parse(&data)?;
+    let rva = match start.strip_prefix("0x") {
+        Some(hex) => u32::from_str_radix(hex, 16)?,
+        None => {
+            pe.export_by_name(start)
+                .ok_or_else(|| format!("no export {start}"))?
+                .rva
+        }
+    };
+    let image = pe.map()?;
+    let start_offset = usize::try_from(rva)?;
+    let code = image.get(start_offset..).ok_or("RVA outside image")?;
+    let ip = u64::from(pe.image_base) + u64::from(rva);
+    let mut decoder = Decoder::with_ip(32, code, ip, DecoderOptions::NONE);
+    let mut formatter = IntelFormatter::new();
+    let mut text = String::new();
+    let mut instruction = Instruction::default();
+    let mut out = BufWriter::new(io::stdout().lock());
+    for _ in 0..count {
+        if !decoder.can_decode() {
+            break;
+        }
+        decoder.decode_out(&mut instruction);
+        text.clear();
+        formatter.format(&instruction, &mut text);
+        let at = usize::try_from(instruction.ip() - ip)?;
+        let bytes: String = code[at..at + instruction.len()]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        writeln!(out, "{:08x}  {bytes:<20} {text}", instruction.ip())?;
+    }
+    Ok(())
+}
+
 fn run() -> Result<()> {
     let args = parse_args()?;
     match args.command.as_str() {
@@ -294,6 +337,18 @@ fn run() -> Result<()> {
                 .first()
                 .ok_or("pe needs a path inside the image")?;
             cmd_pe(&resolve_iso(&args)?, inner)
+        }
+        "disasm" => {
+            let inner = args
+                .positional
+                .first()
+                .ok_or("disasm needs a path inside the image")?;
+            let start = args
+                .positional
+                .get(1)
+                .ok_or("disasm needs an RVA or export name")?;
+            let count = args.positional.get(2).map_or(Ok(60), |c| c.parse())?;
+            cmd_disasm(&resolve_iso(&args)?, inner, start, count)
         }
         "z" => {
             let inner = args

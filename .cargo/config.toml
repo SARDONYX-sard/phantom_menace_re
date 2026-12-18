@@ -1,2 +1,4 @@
 [alias]
 xtask = "run --release -p xtask --"
+run32 = "run -p pmre_loader32 --target i686-pc-windows-msvc --"
+build32 = "build -p pmre_loader32 --target i686-pc-windows-msvc"

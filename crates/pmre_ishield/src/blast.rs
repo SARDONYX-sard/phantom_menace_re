@@ -227,7 +227,12 @@ impl<W: Write> Output<W> {
 }
 
 /// Decompresses `input` into `writer`, returning the number of bytes written.
-pub fn decompress(input: &[u8], writer: impl Write) -> Result<u64, Error> {
+pub fn decompress(input: &[u8], mut writer: impl Write) -> Result<u64, Error> {
+    // Not generic, so the decoder is compiled (and optimized) in this crate.
+    decompress_dyn(input, &mut writer)
+}
+
+fn decompress_dyn(input: &[u8], writer: &mut dyn Write) -> Result<u64, Error> {
     let codes = Codes::new();
     let mut bits = BitReader::new(input);
     let literal_coded = match bits.bits(8)? {

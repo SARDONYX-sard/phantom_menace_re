@@ -310,6 +310,37 @@ impl<'a> PeImage<'a> {
         Ok(image)
     }
 
+    /// Applies the base relocations to an image mapped by [`Self::map`] (or
+    /// copied from it) so that it can run at `new_base`. Addresses wrap like
+    /// the Windows loader's 32-bit arithmetic.
+    pub fn relocate(&self, image: &mut [u8], new_base: u32) -> Result<()> {
+        let delta = new_base.wrapping_sub(self.image_base);
+        if delta == 0 {
+            return Ok(());
+        }
+        for &rva in &self.relocations {
+            let at = usize_from(rva)?;
+            let slot = image
+                .get_mut(at..add(at, 4)?)
+                .ok_or(Error::Invalid("relocation outside image"))?;
+            let value = le32(slot).wrapping_add(delta);
+            slot.copy_from_slice(&value.to_le_bytes());
+        }
+        Ok(())
+    }
+
+    /// Finds an export by name.
+    pub fn export_by_name(&self, name: &str) -> Option<&Export> {
+        self.exports
+            .iter()
+            .find(|e| e.name.as_deref() == Some(name))
+    }
+
+    /// Finds an export by ordinal.
+    pub fn export_by_ordinal(&self, ordinal: u32) -> Option<&Export> {
+        self.exports.iter().find(|e| e.ordinal == ordinal)
+    }
+
     fn u32_rva(&self, rva: u32, what: &'static str) -> Result<u32> {
         let bytes = self.bytes_at_rva(rva).map_err(|_| Error::Truncated(what))?;
         bytes.get(..4).map(le32).ok_or(Error::Truncated(what))
@@ -674,6 +705,28 @@ mod tests {
         assert_eq!(&image[..2], b"MZ");
         assert_eq!(image[0x1010], 0xC3);
         assert_eq!(&image[0x2170..0x2175], b"Start");
+    }
+
+    #[test]
+    fn relocates_to_new_base() {
+        let mut file = build_dll();
+        put32(&mut file, 0x404, 0x1000_2000); // absolute address at RVA 0x1004
+        let pe = PeImage::parse(&file).unwrap();
+        let mut image = pe.map().unwrap();
+        pe.relocate(&mut image, 0x2000_0000).unwrap();
+        assert_eq!(&image[0x1004..0x1008], &0x2000_2000u32.to_le_bytes());
+    }
+
+    #[test]
+    fn export_lookup() {
+        let file = build_dll();
+        let pe = PeImage::parse(&file).unwrap();
+        assert_eq!(pe.export_by_name("Start").map(|e| e.rva), Some(0x1010));
+        assert_eq!(
+            pe.export_by_ordinal(2).and_then(|e| e.forwarder.as_deref()),
+            Some("OTHER.Func")
+        );
+        assert!(pe.export_by_name("Nope").is_none());
     }
 
     #[test]

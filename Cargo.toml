@@ -13,6 +13,9 @@ publish = false
 pmre_image = { path = "crates/pmre_image" }
 pmre_pe = { path = "crates/pmre_pe" }
 pmre_ishield = { path = "crates/pmre_ishield" }
+pmre_vfs = { path = "crates/pmre_vfs" }
+iced-x86 = { version = "1.22", default-features = false, features = ["std", "decoder", "intel"] }
+windows-sys = "0.101"
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -27,3 +30,7 @@ cast_possible_truncation = "warn"
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# Expanding BIG.Z takes ~30x longer without optimizations.
+[profile.dev.package.pmre_ishield]
+opt-level = 3
