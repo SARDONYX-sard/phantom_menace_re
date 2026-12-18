@@ -13,8 +13,8 @@
   3. ISO内の32bit x86コード（`WMAIN.EXE`と同梱DLL）を解析し、x86_64ネイティブコードへ再コンパイルしてキャッシュする。
   4. Rust製ランタイム（Win32 / DirectXのHLE実装）の上でゲームを実行する。2回目以降はキャッシュから即座に起動する。
 - 再コンパイルはユーザーのマシン上で行う。配布するのは再コンパイラとランタイムだけで、原作コードとその変換結果は配布しない。
-- 4K・ウルトラワイド、FPS上限の解除など、OpenPhantomが目玉にしている改善を主要な目標に含める（§4.7）。各改善は個別に切り替えられるようにし、全部切った「オリジナル」設定では元の挙動を再現する。
-- 解析が進んだ関数は手書きRust実装に差し替えられるようにする（§4.5）。ただし全関数の手書き化は必須の目標にしない。
+- 4K・ウルトラワイド、FPS上限の解除など、OpenPhantomが目玉にしている改善を主要な目標に含める（§5.7）。各改善は個別に切り替えられるようにし、全部切った「オリジナル」設定では元の挙動を再現する。
+- 解析が進んだ関数は手書きRust実装に差し替えられるようにする（§5.5）。ただし全関数の手書き化は必須の目標にしない。
 - Linux対応は将来の目標。PS1版、マルチプレイ、エディタは初期スコープ外。
 
 ## 2. ISOの調査結果（2026-12-19時点）
@@ -29,7 +29,7 @@ ISO 9660、ボリューム名`ThePhantomMenace`、作成日2000-05-27、739フ�
 | `GAMEDATA\BIN\BINKW32.DLL` | Binkムービーのデコーダ|再コンパイル対象|
 | `TPM.EXE` |ランチャー（autorun。MFC系のimportを持つ）|対象外。独自ランチャーで置き換える|
 | `Install\*`、`DIRECTX\*` | InstallShield 3系のインストーラ、DirectX 6再頒布物|対象外。インストール時の副作用（レジストリ等）だけ調べて再現する|
-| `Install\Fontmake.dll`、`FONTS.BIN`、`GAMEDATA\BIN\FIX3DFNT.EXE`、ルートの0バイトの`SYSFONT.GCF/NDX/SPR` |日本語フォントをインストール時に生成する仕組みと推測（未検証）|要調査（§7）|
+| `Install\Fontmake.dll`、`FONTS.BIN`、`GAMEDATA\BIN\FIX3DFNT.EXE`、ルートの0バイトの`SYSFONT.GCF/NDX/SPR` |日本語フォントをインストール時に生成する仕組みと推測（未検証）|要調査（§8）|
 | `GAMEDATA\GOBS\BIG.Z`、`VOICE.LAB`、`LOCALIZE.LAB` |主要アーカイブ| ISOから直接読む|
 | `GAMEDATA\LEVEL\*.B3D`、`MOVIE\*.BIK/.BIL`、`MUSIC\*.IMC` |レベル、ムービー（と字幕？）、音楽| ISOから直接読む|
 
@@ -51,12 +51,42 @@ ISO 9660、ボリューム名`ThePhantomMenace`、作成日2000-05-27、739フ�
 - ローカルパスはコミット対象外の`test_games.json`から読む。
 - テストは対象コードと同じファイルに置く。実ゲームを使う統合テストのみ別途用意する。
 - `crates/`の整数演算はwrapping / checked / saturatingの意味を明示する。ゲスト（x86）の演算の再現にはwrappingを使い、ホスト側のアドレス・長さ計算はcheckedを基本とする。
-- **実行時コード生成（JIT）は使わない**。再コンパイルは起動前に完了させ、実行中は生成済みのコードだけを使う（§4.4）。
+- **実行時コード生成（JIT）は使わない**。再コンパイルは起動前に完了させ、実行中は生成済みのコードだけを使う（§5.4）。
 - unsafeは「実行可能メモリへのロード」「ゲストメモリ領域」「生成コードとのABI境界」「OS APIのFFI」に限定し、それぞれ英語で安全条件を書く。
 - ログはfeatureで切り替えられるラッパーマクロ経由。通常の処理は関数で書き、マクロを多用しない。
 - 未確認の動作を成功扱いしない。
 
-## 4.アーキテクチャ
+## 4.段階的な実現（A→B）
+
+最低要件は「現在のWindows 11で起動して遊べること」。そのため、2段階で進める（2026-12-19決定）。
+
+| 段階 |内容|成果物|
+|---|---|---|
+| A | i686のRustローダーが元の`WMAIN.EXE`と同梱DLLを32bitプロセスに直接読み込み、Win32・DirectXの問題になる部分をRustのHLEで置き換えて実行する|Windows 11（WoW64）で動く32bit版。4K・FPS開放もこの段階でHLEと関数フックにより実装する|
+| B |同じHLEを使い、CPU部分を再コンパイルしたx64コードに差し替える|最終形のx64ネイティブ版|
+
+### 4.1段階A：32bitローダー
+
+- `pmre_loader32`（`i686-pc-windows-msvc`）が`WMAIN.EXE`、`MSS32.DLL`、`BINKW32.DLL`、`IMUSE.DLL`を手動でマップし、再配置とimportの解決を行ってからエントリポイントを呼ぶ。
+- importの解決先は次の3種類：
+  - HLE：DirectDraw/D3D6、DirectSound、DirectInput、レジストリ（仮想化）、パス関連（`GetModuleFileNameA`など）、問題のある`USER32`・`GDI32`の一部（解像度変更、パレット）。
+  - 手動マップした同梱DLL：Miles、Bink、iMUSE。
+  - 実際のシステムDLL：上記以外（`KERNEL32`のファイルI/O、ヒープなど）。
+- まずは全importを実際のシステムDLLに渡したうえで呼出しを記録し、Windows 11で実際に失敗する箇所を特定してから、その部分をHLEに置き換える。
+- HLEはゲストメモリへのアクセスを抽象化して書く（段階Aはbase = 0、段階Bは予約領域の先頭）。HLEのコードを段階Bでそのまま使えるようにするため。
+
+### 4.2インストーラの代替
+
+元のインストーラは16bitのInstallShield 3で、64bit版Windowsでは実行できない。`setup.ins`の文字列から分かったインストール時の処理を、Rustで再現する。
+
+| 処理 |根拠|代替|
+|---|---|---|
+| `GAMEDATA\GOBS\BIG.Z`を`gamedata\gobs\BIG.LAB`に展開する|ゲームは`big.lab`を開く。`BIG.Z`の先頭4バイトはInstallShield 3の`.Z`アーカイブの署名（`13 5D 65 8C`）|`.Z`アーカイブのパーサとPKWARE DCL（implode）の展開をRustで実装する（`pmre_installer`）|
+|日本語フォント`SYSFONT.SPR/GCF/NDX`を生成する| `FontMake.DLL`（export：`LECFontMake`）と`INSTALL\fonts.bin`を使う|段階Aでは`Fontmake.dll`を手動でマップして呼び出す。後でRustでの再実装を検討する|
+|レジストリ`Software\LucasArts Entertainment Company LLC\The Phantom Menace\v1.0`に`Install Path`、`Source Path`、`CD Path`、`Analyze Path`を書く|ゲームは`CD Path`が読めないと「Critical registry entry could not be read」で終了する|レジストリをHLEで仮想化する。実際のレジストリには書かない|
+|ファイルのコピー|インストール先に何をコピーするかは未確認|まずはインストール先をキャッシュディレクトリに作り、呼出しの記録から必要なファイルを確定する|
+
+## 5.アーキテクチャ（段階B）
 
 ```text
 ISO ──► [image] ISO9660 読み取り・版同定（SHA-256 manifest）
@@ -82,21 +112,21 @@ ISO ──► [image] ISO9660 読み取り・版同定（SHA-256 manifest）
           └─► [hle] DirectInput ─► Win32 入力 / XInput
 ```
 
-### 4.1ゲストメモリモデル
+### 5.1ゲストメモリモデル
 
 - ホストの仮想アドレス空間に4GBの領域を予約し、ゲストの32bitアドレスは`base + addr`で表す。生成コードはbaseを固定レジスタに保持する。
 - PEイメージは元のイメージベース（`WMAIN.EXE`は0x400000）に配置する。ゲストのヒープ・スタック・TEBもこの領域内にHLE側で確保する。
 - ホストのポインタはゲストに渡さない。COMオブジェクト（DirectDraw等）はゲストメモリ上にvtableを作り、その各エントリをHLE関数へのサンクアドレスにする。
 - ゲストのアドレスをRust側で`usize`として扱わない。`GuestAddr(u32)`のような専用型にする。
 
-### 4.2解析
+### 5.2解析
 
 - 関数を発見する起点：エントリポイント、export、relocが指すコードアドレス、直接callの先、vtable、ジャンプテーブル。
 - ジャンプテーブルはMSVC 6の典型パターン（`jmp [reg*4+table]`）から境界を求める。
 - 解析結果（関数一覧、未解決の間接分岐、推定したデータ領域）はレポートとして出力し、カバレッジを数値で追う。
 - 手動の注釈ファイル（`annotations/<sha>.toml`）で関数境界・ジャンプテーブル・呼出規約を補正できるようにする。
 
-### 4.3 IRと最適化（「x86_64 / Win11向け最適化」の中身）
+### 5.3 IRと最適化（「x86_64 / Win11向け最適化」の中身）
 
 - **フラグ削除**：EFLAGSの生存解析を行い、読まれないフラグは計算しない。命令単位で変換した場合のコストの大半はここで消せる。
 - **レジスタ割り当て**：関数内ではゲストのレジスタをSSA値にし、ホストのレジスタに割り当てる。関数境界・間接呼出し・HLE呼出しでのみコンテキスト構造体と同期する。
@@ -105,7 +135,7 @@ ISO ──► [image] ISO9660 読み取り・版同定（SHA-256 manifest）
 - **ホストCPUの機能に合わせる**：再コンパイルはユーザーのマシンで行うので、CraneliftのISAフラグをホストCPUから検出して使える（AVX2等）。ただしキャッシュのキーにCPUの機能も含める。
 - MMXなど拡張命令の有無は、Bink・Milesを解析してから対応範囲を決める。
 
-### 4.4キャッシュと起動
+### 5.4キャッシュと起動
 
 - 保存先は`%LOCALAPPDATA%\phantom_menace_re\cache\<入力SHA-256>\`。キーには入力ハッシュ、再コンパイラのバージョン、CPUの機能、オプションを含める。
 - 形式は独自フォーマット（コード片、再配置表、ゲストアドレス → ホスト関数のテーブル）とする。起動時に`VirtualAlloc`で読み込み、`VirtualProtect`で実行可能にする。外部のリンカ・コンパイラはユーザー環境に要求しない。
@@ -114,19 +144,19 @@ ISO ──► [image] ISO9660 読み取り・版同定（SHA-256 manifest）
   - オプション（デバッグ用）：IRインタプリタで継続する。最終形では無効にする。
 - 開発者向けに、生成コードの逆アセンブル・IRダンプ・Rust/C風の擬似コード出力をxtaskで提供する。
 
-### 4.5手書き実装への差し替え
+### 5.5手書き実装への差し替え
 
 - ゲストアドレス（版ごと）から論理的な関数IDへの対応表を持ち、関数ID単位でRust実装を登録すると再コンパイル結果より優先する。
 - 用途：バグ回避、Windows 11で問題になる処理の置き換え（タイマー、解像度列挙など）、高解像度化、デバッグ用フック。
 
-### 4.6スレッド・例外
+### 5.6スレッド・例外
 
 - ゲストのスレッド（Milesのタイマーなど）は、ホストのスレッドとゲストCPUコンテキストを1対1で対応させる。`lock`付き命令はホストのアトミック命令に変換する。
 - FSセグメントはTEBをエミュレートしてゲストメモリに置く。SEHチェーンはCRTが使う範囲を再現し、ハードウェア例外（0除算など）はランタイムで捕捉してゲストのSEHに渡す。
 
-### 4.7拡張機能（OpenPhantom相当以上）
+### 5.7拡張機能（OpenPhantom相当以上）
 
-OpenPhantom（MIT）のREADMEとwikiに載っている機能を基準にする（2026-12-19に確認）。OpenPhantomはretailのEXEにメモリ上でパッチを当て、dxwrapperでDirectDrawをDirect3D 9に変換している。本プロジェクトでは、同じ改善を「HLE層」と「関数の差し替え（§4.5）」で実現する。
+OpenPhantom（MIT）のREADMEとwikiに載っている機能を基準にする（2026-12-19に確認）。OpenPhantomはretailのEXEにメモリ上でパッチを当て、dxwrapperでDirectDrawをDirect3D 9に変換している。本プロジェクトでは、同じ改善を「HLE層」と「関数の差し替え（§5.5）」で実現する。
 
 |機能| OpenPhantomの記述|本プロジェクトでの実現方法|
 |---|---|---|
@@ -150,7 +180,7 @@ OpenPhantom（MIT）のREADMEとwikiに載っている機能を基準にする�
 - 「オリジナル」設定との比較テストを用意する。FPS上限の解除はゲーム速度が変わらないことを入力リプレイで検証する。
 - OpenPhantomのコードを参考にする場合は、commit SHAとライセンス表示を記録する。
 
-## 5. Workspace構成案
+## 6. Workspace構成案
 
 ```text
 phantom_menace_re/
@@ -158,6 +188,8 @@ phantom_menace_re/
   crates/
     pmre_image/      # ISO9660 reader, version identification, manifest
     pmre_pe/         # PE32 loader: sections, imports, exports, relocations
+    pmre_installer/  # Installer replacement: InstallShield 3 .Z + PKWARE DCL, fonts, registry defaults
+    pmre_loader32/   # Stage A: i686 loader that maps WMAIN.EXE and routes imports to HLE
     pmre_analysis/   # Disassembly, function discovery, CFG, jump tables
     pmre_ir/         # SSA IR, x86 lifter, optimization passes, reference interpreter
     pmre_codegen/    # Cranelift backend, cache format
@@ -177,22 +209,24 @@ phantom_menace_re/
 
 crate名の接頭辞`pmre_`は仮。最初はimage / pe / analysis / xtaskから始め、必要になった時点で分割する。runtimeとhleはGUIに依存させない。
 
-## 6.フェーズ
+## 7.フェーズ
 
-| Phase |作業|完了条件|
-|---|---|---|
-| 0 |同定| ISO読み取り、manifest（全ファイルのSHA-256）、PEダンプをxtaskで出力できる|
-| 1 |解析| `WMAIN.EXE`の関数発見レポート。未解決の間接分岐の一覧とカバレッジ|
-| 2 | lifter | x86 → IR変換。命令単位の差分テストに合格し、IRインタプリタでCRT初期化を通過する|
-| 3 | codegen + runtime | Craneliftで生成したコードでWinMainに到達し、ISO上のファイルをHLE経由で読める|
-| 4 |映像| DirectDraw/D3D6のHLEでロゴムービー（再コンパイルしたBink）とタイトル画面を表示する|
-| 5 |音・入力| Miles / iMUSE / DirectSound / DirectInput。最初のステージを日本語音声・字幕つきでクリアできる|
-| 6 |拡張機能| 4K・ウルトラワイド、FOV補正、HUD拡縮、FPS上限の解除（ゲーム速度が変わらないことを確認）、XInput、ウィンドウモード|
-| 7 |全編・リリース|全ステージ、セーブ、エンディング。性能測定、回帰テスト、配布物の検証|
+| Phase |段階|作業|完了条件|
+|---|---|---|---|
+| 0 | - |同定| ISO読み取り、manifest、PEダンプをxtaskで出力できる（完了）|
+| A1 | A |インストーラの代替| `BIG.LAB`の展開、`SYSFONT.*`の生成、仮想レジストリの初期値|
+| A2 | A |ローダー| `WMAIN.EXE`と同梱DLLを手動でマップし、全API呼出しを記録しながらWinMainまで到達する|
+| A3 | A |起動| Windows 11で失敗する箇所をHLEで置き換え、タイトル画面と最初のステージまで動かす|
+| A4 | A |映像・音・入力のHLE | DirectDraw/D3D6→wgpu、DirectSound→WASAPI、DirectInput→XInput/Raw Input。全編をクリアできる|
+| A5 | A |拡張機能| 4K・ウルトラワイド、FOV補正、HUD拡縮、FPS上限の解除（ゲーム速度が変わらないことを確認）、ウィンドウモード|
+| B1 | B |解析| `WMAIN.EXE`と同梱DLLの関数発見レポート。未解決の間接分岐の一覧とカバレッジ|
+| B2 | B | lifter | x86 → IR変換。命令単位の差分テストに合格する|
+| B3 | B | codegen + runtime |再コンパイルしたコードと段階AのHLEで起動し、段階Aと同じ入力リプレイの結果が一致する|
+| B4 | B |リリース|元の32bitコードを実行せずに全編を遊べる。性能測定、回帰テスト、配布物の検証|
 
-解像度の仮想化はPhase 4のHLE設計に最初から組み込み、後から追加しない。
+解像度の仮想化はA4のHLE設計に最初から組み込み、後から追加しない。
 
-## 7.日本語版固有の要件
+## 8.日本語版固有の要件
 
 - フォント生成の仕組み（`Fontmake.dll`、`FONTS.BIN`、`FIX3DFNT.EXE`、`SYSFONT.*`）を調べる。インストール時にWindowsのフォントから生成する仕組みなら、選択肢は次の2つ：
   - `Fontmake.dll`も再コンパイルし、GDIのHLEで実行する。
@@ -204,7 +238,7 @@ crate名の接頭辞`pmre_`は仮。最初はimage / pe / analysis / xtaskから
 - 日本語ファイルパス、空白を含むパス、読み取り専用メディアを扱えるようにする。
 - セーブはランタイムが管理するディレクトリに保存する。既存のセーブを上書きしない。
 
-## 8.テスト
+## 9.テスト
 
 - `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets`、`cargo test --workspace`。
 - **lifterの差分テスト**：命令列ごとに、i686でネイティブ実行した結果（別プロセスのハーネス、またはUnicorn）とIRインタプリタ・生成コードの実行結果を比べる。レジスタ、フラグ、メモリが一致することを確認する。
@@ -212,7 +246,7 @@ crate名の接頭辞`pmre_`は仮。最初はimage / pe / analysis / xtaskから
 - オリジナルとの比較：OpenPhantomのパッチを当てたオリジナルをx64dbgで動かし、API呼出しの列やファイルアクセス順をトレースして比べる。
 - ゲーム進行は入力リプレイと状態比較、描画は許容誤差つき画像比較、音声はイベント順序で検証する。
 
-## 9.参考資料
+## 10.参考資料
 
 |資料| URL |用途|
 |---|---|---|
@@ -231,26 +265,28 @@ crate名の接頭辞`pmre_`は仮。最初はimage / pe / analysis / xtaskから
 
 各プロジェクトのバージョン・ライセンス・採用可否は未検証。参照コードを取り込む場合はcommit SHAとライセンスを記録する。
 
-## 10.配布・ライセンス
+## 11.配布・ライセンス
 
 - 配布するのは再コンパイラ、ランタイム、設定例、ドキュメントだけ。原作のEXE・DLL・音声・画像・ステージ・フォント、およびそれらの再コンパイル結果は含めない。
 - 同梱DLL（Miles、Bink、iMUSE）も原作ISOから読み込んで手元で変換するだけで、再頒布はしない。
 - プロジェクト自体のライセンスは未決定（MIT / Apache-2.0等が候補）。
 - 解析・配布の法的条件は地域や利用条件によって異なるため、公開前に確認する。
 
-## 11.未決事項
+## 12.未決事項
 
 - 描画バックエンド：wgpu（第一候補）か、D3D11/12を直接使うか。
 - 未知の間接分岐の扱い：停止して記録する（既定案）か、インタプリタで継続するか。
 - Milesを再コンパイルするか、MilesのAPI層でHLEするか（まずは再コンパイル+ DirectSoundのHLEを試す）。
-- フォント生成の扱い（§7）。
+- フォント生成の扱い（§8）。
 - 正確なビルドの同定（英語版との差分）、`TPM.EXE`と`WMAIN.EXE`の役割分担の確認。
 
-## 12.最初にやること
+## 13.最初にやること
 
 - [x] gitリポジトリとworkspaceの骨組み（`Cargo.toml`、`.gitignore`、`test_games.example.json`）を作る。
 - [x] `pmre_image`：ISO9660リーダとmanifestの出力（xtask）。
 - [x] `pmre_pe`：PE32のパース（セクション、import、export、reloc）と、`WMAIN.EXE`と同梱DLLのダンプ。
-- [ ] `pmre_analysis`：iced-x86による関数発見の初版と、カバレッジレポート。
-- [ ] Bink / Miles / iMUSEの命令セット（MMX等）の使用状況を調べる。
-- [ ] フォント生成の仕組みを調べる。
+- [ ] `pmre_installer`：InstallShield 3の`.Z`アーカイブとPKWARE DCLの展開で`BIG.LAB`を作る。
+- [ ] `pmre_loader32`：`WMAIN.EXE`の手動マップ、再配置、import解決、API呼出しの記録。
+- [ ] 仮想レジストリとパスの扱い（インストール先・CDのパス）。
+- [ ] `Fontmake.dll`の呼出し方（`LECFontMake`の引数）を調べる。
+- [ ] Windows 11で失敗する箇所を記録から特定する。
