@@ -8,7 +8,7 @@ use windows_sys::Win32::System::LibraryLoader as ll;
 use windows_sys::Win32::System::Threading::ExitProcess;
 
 use super::log::log;
-use super::{ddraw, files, modules, registry, state, stubs, text};
+use super::{ddraw, files, modules, present, registry, state, stubs, text};
 
 /// Rust implementation for `dll!name`, if any.
 pub fn lookup(dll: &str, name: &str) -> Option<u32> {
@@ -215,6 +215,13 @@ unsafe extern "system" fn exit_process(code: u32) {
     log!("ExitProcess({code})");
     stubs::dump_recent(48);
     stubs::summary();
+    if present::on_game_thread() {
+        // Keep the window open: end only the game's thread.
+        present::set_state(present::GameState::Exited(code));
+        // SAFETY: ends the calling (game) thread; the CRT already ran its
+        // exit handlers before calling ExitProcess.
+        unsafe { windows_sys::Win32::System::Threading::ExitThread(code) }
+    }
     // SAFETY: terminating the process is always allowed.
     unsafe { ExitProcess(code) }
 }

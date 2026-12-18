@@ -15,6 +15,7 @@ pmre_pe = { path = "crates/pmre_pe" }
 pmre_ishield = { path = "crates/pmre_ishield" }
 pmre_vfs = { path = "crates/pmre_vfs" }
 iced-x86 = { version = "1.22", default-features = false, features = ["std", "decoder", "intel"] }
+eframe = { version = "0.38", default-features = false, features = ["clipboard", "default_fonts", "wgpu"] }
 windows-sys = "0.101"
 
 serde = { version = "1", features = ["derive"] }

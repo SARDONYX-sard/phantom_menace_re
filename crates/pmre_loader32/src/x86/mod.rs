@@ -7,11 +7,13 @@
 // and u64 -> u32 casts deliberately take the low half of a split value.
 #![allow(clippy::cast_possible_truncation)]
 
+mod app;
 mod ddraw;
 mod files;
 mod hle;
 mod log;
 mod modules;
+mod present;
 mod registry;
 mod state;
 mod stubs;
@@ -38,6 +40,8 @@ const WMAIN_BASE: u32 = 0x0040_0000;
 const WMAIN_SIZE: u32 = 0x004D_1000;
 
 struct Args {
+    /// Show a generated image instead of starting the game (renderer check).
+    test_pattern: bool,
     iso: PathBuf,
     data: PathBuf,
     game_args: Vec<String>,
@@ -47,10 +51,12 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     let mut iso = None;
     let mut data = None;
     let mut game_args = Vec::new();
+    let mut test_pattern = false;
     let mut raw = std::env::args().skip(1);
     while let Some(arg) = raw.next() {
         match arg.as_str() {
             "--iso" => iso = Some(PathBuf::from(raw.next().ok_or("--iso needs a path")?)),
+            "--test-pattern" => test_pattern = true,
             "--data" => data = Some(PathBuf::from(raw.next().ok_or("--data needs a path")?)),
             "--" => {
                 game_args.extend(raw.by_ref());
@@ -67,6 +73,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
             .join("pmre_data"),
     };
     Ok(Args {
+        test_pattern,
         iso,
         data,
         game_args,
@@ -75,17 +82,85 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
 
 pub fn run() -> Result<(), Box<dyn Error>> {
     // Keep WMAIN.EXE's preferred range free until it is mapped, so later
-    // large allocations (the expanded BIG.LAB) cannot take it.
+    // large allocations (the expanded BIG.LAB, the renderer) cannot take it.
     let reservation = modules::reserve(WMAIN_BASE, WMAIN_SIZE);
     let args = parse_args()?;
     std::fs::create_dir_all(&args.data)?;
     let data = args.data.canonicalize()?;
     log::init(&data.join("logs").join("loader32.log"))?;
-    log!("reserved WMAIN.EXE range: {}", reservation != 0);
     log!("pmre_loader32 {}", env!("CARGO_PKG_VERSION"));
+    log!("reserved WMAIN.EXE range: {}", reservation != 0);
     log!("image: {}", args.iso.display());
     log!("data directory (saves, settings, logs): {}", data.display());
+    veh::install();
 
+    std::thread::Builder::new()
+        .name("game".into())
+        // The game ran on its process's main thread with a large stack.
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            present::mark_game_thread();
+            if args.test_pattern {
+                publish_test_pattern();
+                return;
+            }
+            if let Err(e) = start_game(&args, &data, reservation) {
+                log!("game failed to start: {e}");
+                present::set_state(present::GameState::Failed(e.to_string()));
+            }
+        })?;
+
+    let options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_title("The Phantom Menace")
+            .with_inner_size([1024.0, 800.0]),
+        renderer: eframe::Renderer::Wgpu,
+        ..Default::default()
+    };
+    eframe::run_native(
+        "phantom_menace_re",
+        options,
+        Box::new(|cc| Ok(Box::new(app::LoaderApp::new(cc)))),
+    )
+    .map_err(|e| format!("window: {e}"))?;
+    log!("window closed");
+    stubs::summary();
+    // The game thread and its helper threads end with the process.
+    std::process::exit(0)
+}
+
+/// Publishes a 640x480 gradient with a grid, to check the window's renderer.
+fn publish_test_pattern() {
+    const W: usize = 640;
+    const H: usize = 480;
+    let mut rgba = Vec::with_capacity(W.saturating_mul(H).saturating_mul(4));
+    for y in 0..H {
+        for x in 0..W {
+            let grid = x % 64 == 0 || y % 64 == 0;
+            let r = u8::try_from(x.saturating_mul(255) / W).unwrap_or(255);
+            let g = u8::try_from(y.saturating_mul(255) / H).unwrap_or(255);
+            let px = if grid {
+                [255, 255, 255, 255]
+            } else {
+                [r, g, 128, 255]
+            };
+            rgba.extend_from_slice(&px);
+        }
+    }
+    present::publish(present::Frame {
+        width: W,
+        height: H,
+        rgba,
+    });
+    present::set_state(present::GameState::Running);
+    log!("published test pattern");
+}
+
+fn start_game(
+    args: &Args,
+    data: &std::path::Path,
+    reservation: usize,
+) -> Result<(), Box<dyn Error>> {
     let file =
         File::open(&args.iso).map_err(|e| format!("cannot open {}: {e}", args.iso.display()))?;
     let mut iso = IsoImage::open(BufReader::with_capacity(1 << 20, file.try_clone()?))?;
@@ -149,18 +224,19 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     });
     log!("virtual install {INSTALL_ROOT}, virtual CD {CD_ROOT}, command line {command_line}");
 
-    veh::install();
     modules::release_reservation(reservation);
     modules::load(&exe_path)?;
     let exe = modules::executable().ok_or("executable not registered")?;
     log!("starting {GAME_EXE} at {:#010x}", exe.entry);
+    present::set_state(present::GameState::Running);
     // SAFETY: the entry point of the fully mapped and linked executable.
-    // mainCRTStartup takes no arguments and ends with ExitProcess.
-    unsafe {
+    // mainCRTStartup takes no arguments and ends with ExitProcess, which
+    // the hook turns into the end of this thread.
+    let code = unsafe {
         let entry: extern "system" fn() -> u32 = std::mem::transmute(exe.entry as usize);
-        let code = entry();
-        log!("entry point returned {code}");
-    }
-    stubs::summary();
+        entry()
+    };
+    log!("entry point returned {code}");
+    present::set_state(present::GameState::Exited(code));
     Ok(())
 }
