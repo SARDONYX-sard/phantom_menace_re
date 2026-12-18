@@ -1,0 +1,13 @@
+[package]
+name = "pmre_ishield"
+description = "InstallShield 3 .Z archive reader with PKWARE DCL decompression"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

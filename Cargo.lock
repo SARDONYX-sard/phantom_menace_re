@@ -84,6 +84,10 @@ name = "pmre_image"
 version = "0.1.0"
 
 [[package]]
+name = "pmre_ishield"
+version = "0.1.0"
+
+[[package]]
 name = "pmre_pe"
 version = "0.1.0"
 
@@ -187,6 +191,7 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "pmre_image",
+ "pmre_ishield",
  "pmre_pe",
  "serde",
  "serde_json",

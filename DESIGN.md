@@ -47,6 +47,7 @@ ISO 9660、ボリューム名`ThePhantomMenace`、作成日2000-05-27、739フ�
 - コードを書き始めたらgitで管理し、作業単位ごとにコミットする。pushは依頼されたときだけ行う。
 - Rust workspaceを使用し、依存バージョンはルートの`[workspace.dependencies]`で管理する。
 - オリジナルのISO、EXE、参照リポジトリを変更しない。
+- インストールの手順を設けない。ISO以外に必要なデータはメモリ上で作り、ディスクにはセーブ・設定・キャッシュだけを、ユーザーが分かる1か所に書く（§4.2）。
 - 再コンパイル結果のキャッシュ、ゲーム資産、EXE、メモリダンプ、`.vscode/settings.json`はコミットしない。
 - ローカルパスはコミット対象外の`test_games.json`から読む。
 - テストは対象コードと同じファイルに置く。実ゲームを使う統合テストのみ別途用意する。
@@ -75,16 +76,24 @@ ISO 9660、ボリューム名`ThePhantomMenace`、作成日2000-05-27、739フ�
 - まずは全importを実際のシステムDLLに渡したうえで呼出しを記録し、Windows 11で実際に失敗する箇所を特定してから、その部分をHLEに置き換える。
 - HLEはゲストメモリへのアクセスを抽象化して書く（段階Aはbase = 0、段階Bは予約領域の先頭）。HLEのコードを段階Bでそのまま使えるようにするため。
 
-### 4.2インストーラの代替
+### 4.2インストールしない（ISOだけで遊ぶ）
 
-元のインストーラは16bitのInstallShield 3で、64bit版Windowsでは実行できない。`setup.ins`の文字列から分かったインストール時の処理を、Rustで再現する。
+元のインストーラ（16bitのInstallShield 3）は64bit版Windowsでは動かない。そもそも本プロジェクトではインストールという手順を設けない。**ISOがあれば遊べる**ことを要件とし、ユーザーが把握できないデータをディスクに置かない（2026-12-19決定）。
 
-| 処理 |根拠|代替|
+インストーラが行っていた処理（`setup.ins`の文字列から判明）は、起動時にメモリ上で再現する。
+
+| 元の処理 |根拠|本プロジェクトでの扱い|
 |---|---|---|
-| `GAMEDATA\GOBS\BIG.Z`を`gamedata\gobs\BIG.LAB`に展開する|ゲームは`big.lab`を開く。`BIG.Z`の先頭4バイトはInstallShield 3の`.Z`アーカイブの署名（`13 5D 65 8C`）|`.Z`アーカイブのパーサとPKWARE DCL（implode）の展開をRustで実装する（`pmre_installer`）|
-|日本語フォント`SYSFONT.SPR/GCF/NDX`を生成する| `FontMake.DLL`（export：`LECFontMake`）と`INSTALL\fonts.bin`を使う|段階Aでは`Fontmake.dll`を手動でマップして呼び出す。後でRustでの再実装を検討する|
-|レジストリ`Software\LucasArts Entertainment Company LLC\The Phantom Menace\v1.0`に`Install Path`、`Source Path`、`CD Path`、`Analyze Path`を書く|ゲームは`CD Path`が読めないと「Critical registry entry could not be read」で終了する|レジストリをHLEで仮想化する。実際のレジストリには書かない|
-|ファイルのコピー|インストール先に何をコピーするかは未確認|まずはインストール先をキャッシュディレクトリに作り、呼出しの記録から必要なファイルを確定する|
+| `GAMEDATA\GOBS\BIG.Z`を`gamedata\gobs\BIG.LAB`に展開する|ゲームは`big.lab`を開く。`BIG.Z`はInstallShield 3の`.Z`アーカイブ（署名`13 5D 65 8C`）で、中身はPKWARE DCLで圧縮された`big.lab`が1件|起動時にメモリ上で展開する（`pmre_ishield`）。121,051,325バイトで、展開には約1.5秒かかる（実測）。ディスクには書かない|
+|日本語フォント`SYSFONT.SPR/GCF/NDX`を生成する| `FontMake.DLL`（export：`LECFontMake`）と`INSTALL\fonts.bin`を使う|起動時にメモリ上で生成する。段階Aでは`Fontmake.dll`を手動でマップして呼び出し、後でRustでの再実装を検討する|
+|レジストリ`Software\LucasArts Entertainment Company LLC\The Phantom Menace\v1.0`に`Install Path`、`Source Path`、`CD Path`、`Analyze Path`を書く|ゲームは`CD Path`が読めないと「Critical registry entry could not be read」で終了する|仮想レジストリで値を返す。実際のレジストリには書かない|
+|ファイルのコピー|インストール先へのコピー内容は未確認|仮想ファイルシステムで、ゲームから見たインストール先とCDの両方をISOとメモリ上の生成物に対応させる|
+
+ディスクに書くのは次のものだけで、保存先は1か所にまとめてランチャーから開けるようにする。
+
+- セーブデータ（ゲームの`.\save\`）と設定（`obi.ini`相当、拡張機能の設定）。
+- 段階Bの再コンパイル結果のキャッシュ。何を置いているかをランチャーに表示し、削除できるようにする。キャッシュを作らず毎回メモリ上で再コンパイルする設定も用意する。
+- ゲームがログやダンプを書こうとした場合（`debug.log`など）は、既定では書き込みを捨てる。
 
 ## 5.アーキテクチャ（段階B）
 
@@ -188,7 +197,8 @@ phantom_menace_re/
   crates/
     pmre_image/      # ISO9660 reader, version identification, manifest
     pmre_pe/         # PE32 loader: sections, imports, exports, relocations
-    pmre_installer/  # Installer replacement: InstallShield 3 .Z + PKWARE DCL, fonts, registry defaults
+    pmre_ishield/    # InstallShield 3 .Z archive reader + PKWARE DCL (BIG.Z -> BIG.LAB in memory)
+    pmre_vfs/        # Virtual file system and registry: the game sees an install backed by the ISO
     pmre_loader32/   # Stage A: i686 loader that maps WMAIN.EXE and routes imports to HLE
     pmre_analysis/   # Disassembly, function discovery, CFG, jump tables
     pmre_ir/         # SSA IR, x86 lifter, optimization passes, reference interpreter
@@ -214,7 +224,7 @@ crate名の接頭辞`pmre_`は仮。最初はimage / pe / analysis / xtaskから
 | Phase |段階|作業|完了条件|
 |---|---|---|---|
 | 0 | - |同定| ISO読み取り、manifest、PEダンプをxtaskで出力できる（完了）|
-| A1 | A |インストーラの代替| `BIG.LAB`の展開、`SYSFONT.*`の生成、仮想レジストリの初期値|
+| A1 | A | ISOだけで動かす準備| `BIG.LAB`のメモリ上の展開（完了）、`SYSFONT.*`の生成、仮想ファイルシステムと仮想レジストリ|
 | A2 | A |ローダー| `WMAIN.EXE`と同梱DLLを手動でマップし、全API呼出しを記録しながらWinMainまで到達する|
 | A3 | A |起動| Windows 11で失敗する箇所をHLEで置き換え、タイトル画面と最初のステージまで動かす|
 | A4 | A |映像・音・入力のHLE | DirectDraw/D3D6→wgpu、DirectSound→WASAPI、DirectInput→XInput/Raw Input。全編をクリアできる|
@@ -285,8 +295,8 @@ crate名の接頭辞`pmre_`は仮。最初はimage / pe / analysis / xtaskから
 - [x] gitリポジトリとworkspaceの骨組み（`Cargo.toml`、`.gitignore`、`test_games.example.json`）を作る。
 - [x] `pmre_image`：ISO9660リーダとmanifestの出力（xtask）。
 - [x] `pmre_pe`：PE32のパース（セクション、import、export、reloc）と、`WMAIN.EXE`と同梱DLLのダンプ。
-- [ ] `pmre_installer`：InstallShield 3の`.Z`アーカイブとPKWARE DCLの展開で`BIG.LAB`を作る。
+- [x] `pmre_ishield`：InstallShield 3の`.Z`アーカイブとPKWARE DCLの展開で、`BIG.LAB`をメモリ上に作る。
 - [ ] `pmre_loader32`：`WMAIN.EXE`の手動マップ、再配置、import解決、API呼出しの記録。
-- [ ] 仮想レジストリとパスの扱い（インストール先・CDのパス）。
+- [ ] `pmre_vfs`：仮想ファイルシステムと仮想レジストリ（インストール先・CDのパスをISOに対応させる）。
 - [ ] `Fontmake.dll`の呼出し方（`LECFontMake`の引数）を調べる。
 - [ ] Windows 11で失敗する箇所を記録から特定する。

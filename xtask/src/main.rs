@@ -9,6 +9,7 @@ use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
 use pmre_image::IsoImage;
+use pmre_ishield::ZArchive;
 use pmre_pe::{ImportName, PeImage};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -22,6 +23,9 @@ commands:
   ls                       list every file in the image
   manifest [--out FILE]    write a JSON manifest (path, size, SHA-256) of the image
   pe <PATH-IN-IMAGE>       dump PE headers, sections, imports and exports
+  z <PATH-IN-IMAGE> [--out DIR]
+                           expand an InstallShield 3 .Z archive in memory and
+                           print sizes and SHA-256 (writes files only with --out)
 
 options:
   --iso PATH               image to read (default: first entry of test_games.json)
@@ -251,6 +255,34 @@ fn cmd_pe(iso_path: &Path, inner: &str) -> Result<()> {
     Ok(())
 }
 
+fn cmd_z(iso_path: &Path, inner: &str, out_dir: Option<&Path>) -> Result<()> {
+    let mut iso = open_image(iso_path)?;
+    let entry = iso.find(inner)?;
+    let data = iso.read_file(&entry)?;
+    let archive = ZArchive::parse(&data)?;
+    for file in &archive.files {
+        let started = std::time::Instant::now();
+        let mut expanded = Vec::with_capacity(usize::try_from(file.size)?);
+        archive.extract(file, &mut expanded)?;
+        let elapsed = started.elapsed();
+        let (_, sha256) = sha256_hex(&mut expanded.as_slice())?;
+        println!(
+            "{}  {} -> {} bytes  {:.2}s  sha256 {sha256}",
+            file.path,
+            file.compressed_size,
+            expanded.len(),
+            elapsed.as_secs_f64()
+        );
+        if let Some(dir) = out_dir {
+            let name = file.path.rsplit('\\').next().unwrap_or(&file.path);
+            let path = dir.join(name);
+            std::fs::write(&path, &expanded)?;
+            println!("  wrote {}", path.display());
+        }
+    }
+    Ok(())
+}
+
 fn run() -> Result<()> {
     let args = parse_args()?;
     match args.command.as_str() {
@@ -262,6 +294,13 @@ fn run() -> Result<()> {
                 .first()
                 .ok_or("pe needs a path inside the image")?;
             cmd_pe(&resolve_iso(&args)?, inner)
+        }
+        "z" => {
+            let inner = args
+                .positional
+                .first()
+                .ok_or("z needs a path inside the image")?;
+            cmd_z(&resolve_iso(&args)?, inner, args.out.as_deref())
         }
         "-h" | "--help" | "help" => {
             println!("{USAGE}");
