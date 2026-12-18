@@ -1,0 +1,8 @@
+{
+  "games": [
+    {
+      "id": "tpm-pc-ja",
+      "iso": "D:\\path\\to\\ThePhantomMenace.iso"
+    }
+  ]
+}

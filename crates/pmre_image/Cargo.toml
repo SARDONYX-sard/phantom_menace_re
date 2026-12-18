@@ -1,0 +1,13 @@
+[package]
+name = "pmre_image"
+description = "ISO 9660 / Joliet reader for the original game disc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

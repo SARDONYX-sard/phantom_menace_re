@@ -1,0 +1,279 @@
+//! Local analysis tasks. Run with `cargo xtask <command>`.
+//!
+//! The game image is taken from `--iso <path>` or, by default, from the
+//! git-ignored `test_games.json` at the workspace root.
+
+use std::error::Error;
+use std::fs::File;
+use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::path::{Path, PathBuf};
+
+use pmre_image::IsoImage;
+use pmre_pe::{ImportName, PeImage};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+const USAGE: &str = "\
+usage: cargo xtask <command> [options]
+
+commands:
+  ls                       list every file in the image
+  manifest [--out FILE]    write a JSON manifest (path, size, SHA-256) of the image
+  pe <PATH-IN-IMAGE>       dump PE headers, sections, imports and exports
+
+options:
+  --iso PATH               image to read (default: first entry of test_games.json)
+  --game ID                pick an entry of test_games.json by id";
+
+#[derive(Deserialize)]
+struct TestGames {
+    games: Vec<TestGame>,
+}
+
+#[derive(Deserialize)]
+struct TestGame {
+    id: String,
+    iso: PathBuf,
+}
+
+#[derive(Serialize)]
+struct Manifest {
+    volume_id: String,
+    joliet: bool,
+    image_size: u64,
+    image_sha256: String,
+    files: Vec<ManifestFile>,
+}
+
+#[derive(Serialize)]
+struct ManifestFile {
+    path: String,
+    size: u32,
+    sha256: String,
+}
+
+struct Args {
+    command: String,
+    positional: Vec<String>,
+    iso: Option<PathBuf>,
+    game: Option<String>,
+    out: Option<PathBuf>,
+}
+
+fn parse_args() -> Result<Args> {
+    let mut raw = std::env::args().skip(1);
+    let command = raw.next().ok_or(USAGE)?;
+    let mut args = Args {
+        command,
+        positional: Vec::new(),
+        iso: None,
+        game: None,
+        out: None,
+    };
+    while let Some(arg) = raw.next() {
+        let mut value = || raw.next().ok_or_else(|| format!("{arg} needs a value"));
+        match arg.as_str() {
+            "--iso" => args.iso = Some(value()?.into()),
+            "--game" => args.game = Some(value()?),
+            "--out" => args.out = Some(value()?.into()),
+            "-h" | "--help" => return Err(USAGE.into()),
+            s if s.starts_with("--") => return Err(format!("unknown option {s}\n\n{USAGE}").into()),
+            _ => args.positional.push(arg),
+        }
+    }
+    Ok(args)
+}
+
+fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
+}
+
+fn resolve_iso(args: &Args) -> Result<PathBuf> {
+    if let Some(iso) = &args.iso {
+        return Ok(iso.clone());
+    }
+    let config = workspace_root().join("test_games.json");
+    let text = std::fs::read_to_string(&config).map_err(|e| {
+        format!(
+            "cannot read {}: {e}\ncopy test_games.example.json to test_games.json or pass --iso",
+            config.display()
+        )
+    })?;
+    let games: TestGames = serde_json::from_str(&text)?;
+    let game = match &args.game {
+        Some(id) => games.games.into_iter().find(|g| &g.id == id),
+        None => games.games.into_iter().next(),
+    };
+    Ok(game.ok_or("no matching game in test_games.json")?.iso)
+}
+
+fn open_image(path: &Path) -> Result<IsoImage<BufReader<File>>> {
+    let file = File::open(path).map_err(|e| format!("cannot open {}: {e}", path.display()))?;
+    Ok(IsoImage::open(BufReader::with_capacity(1 << 20, file))?)
+}
+
+fn sha256_hex(reader: &mut impl Read) -> io::Result<(u64, String)> {
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    let mut total = 0u64;
+    loop {
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+        total = total.saturating_add(n as u64);
+    }
+    let hex = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    Ok((total, hex))
+}
+
+fn cmd_ls(iso_path: &Path) -> Result<()> {
+    let mut iso = open_image(iso_path)?;
+    let mut out = BufWriter::new(io::stdout().lock());
+    for entry in iso.walk()? {
+        if entry.is_dir {
+            writeln!(out, "{:>12}  {}/", "", entry.path)?;
+        } else {
+            writeln!(out, "{:>12}  {}", entry.size, entry.path)?;
+        }
+    }
+    Ok(())
+}
+
+fn cmd_manifest(iso_path: &Path, out_path: Option<&Path>) -> Result<()> {
+    let (image_size, image_sha256) = sha256_hex(&mut BufReader::new(File::open(iso_path)?))?;
+    let mut iso = open_image(iso_path)?;
+    let mut files = Vec::new();
+    for entry in iso.walk()?.into_iter().filter(|e| !e.is_dir) {
+        let (size, sha256) = sha256_hex(&mut iso.open_file(&entry)?)?;
+        if size != u64::from(entry.size) {
+            return Err(
+                format!("{}: read {size} bytes, expected {}", entry.path, entry.size).into(),
+            );
+        }
+        files.push(ManifestFile {
+            path: entry.path,
+            size: entry.size,
+            sha256,
+        });
+    }
+    let manifest = Manifest {
+        volume_id: iso.volume_id().to_owned(),
+        joliet: iso.is_joliet(),
+        image_size,
+        image_sha256,
+        files,
+    };
+    let json = serde_json::to_string_pretty(&manifest)?;
+    match out_path {
+        Some(path) => {
+            std::fs::write(path, json)?;
+            eprintln!("wrote {} ({} files)", path.display(), manifest.files.len());
+        }
+        None => println!("{json}"),
+    }
+    Ok(())
+}
+
+fn cmd_pe(iso_path: &Path, inner: &str) -> Result<()> {
+    let mut iso = open_image(iso_path)?;
+    let entry = iso.find(inner)?;
+    let data = iso.read_file(&entry)?;
+    let pe = PeImage::parse(&data)?;
+    let mut out = BufWriter::new(io::stdout().lock());
+
+    writeln!(out, "{}  ({} bytes)", entry.path, data.len())?;
+    writeln!(out, "  timestamp      {:#010x}", pe.timestamp)?;
+    writeln!(out, "  image base     {:#010x}", pe.image_base)?;
+    writeln!(
+        out,
+        "  entry          {:#010x} (rva {:#x})",
+        pe.image_base.wrapping_add(pe.entry_rva),
+        pe.entry_rva
+    )?;
+    writeln!(out, "  size of image  {:#x}", pe.size_of_image)?;
+    writeln!(out, "  relocations    {}", pe.relocations.len())?;
+    writeln!(out, "sections:")?;
+    for s in &pe.sections {
+        writeln!(
+            out,
+            "  {:<8} va {:#08x} vsize {:#08x} raw {:#08x}+{:#08x} flags {:#010x}{}",
+            s.name,
+            s.virtual_address,
+            s.virtual_size,
+            s.raw_offset,
+            s.raw_size,
+            s.characteristics,
+            if s.is_executable() { " X" } else { "" }
+        )?;
+    }
+    let code_relocs = pe
+        .relocations
+        .iter()
+        .filter(|&&rva| pe.section_for_rva(rva).is_some_and(|s| s.is_executable()))
+        .count();
+    writeln!(
+        out,
+        "  relocations inside executable sections: {code_relocs}"
+    )?;
+    writeln!(out, "imports:")?;
+    for dll in &pe.imports {
+        writeln!(out, "  {} ({})", dll.dll, dll.imports.len())?;
+        for import in &dll.imports {
+            let hint = match &import.name {
+                ImportName::Name { hint, .. } => format!(" hint {hint}"),
+                ImportName::Ordinal(_) => String::new(),
+            };
+            writeln!(
+                out,
+                "    iat {:#08x}  {}{hint}",
+                import.iat_rva, import.name
+            )?;
+        }
+    }
+    writeln!(out, "exports: {}", pe.exports.len())?;
+    for e in &pe.exports {
+        let name = e.name.as_deref().unwrap_or("-");
+        match &e.forwarder {
+            Some(f) => writeln!(out, "  #{:<4} {name} -> {f}", e.ordinal)?,
+            None => writeln!(out, "  #{:<4} {name} @ {:#08x}", e.ordinal, e.rva)?,
+        }
+    }
+    Ok(())
+}
+
+fn run() -> Result<()> {
+    let args = parse_args()?;
+    match args.command.as_str() {
+        "ls" => cmd_ls(&resolve_iso(&args)?),
+        "manifest" => cmd_manifest(&resolve_iso(&args)?, args.out.as_deref()),
+        "pe" => {
+            let inner = args
+                .positional
+                .first()
+                .ok_or("pe needs a path inside the image")?;
+            cmd_pe(&resolve_iso(&args)?, inner)
+        }
+        "-h" | "--help" | "help" => {
+            println!("{USAGE}");
+            Ok(())
+        }
+        other => Err(format!("unknown command {other}\n\n{USAGE}").into()),
+    }
+}
+
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("error: {e}");
+        std::process::exit(1);
+    }
+}

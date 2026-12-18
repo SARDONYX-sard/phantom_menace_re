@@ -1,0 +1,3703 @@
+{
+  "volume_id": "ThePhantomMenace",
+  "joliet": false,
+  "image_size": 674928640,
+  "image_sha256": "c1dff306dc6261cdf12f5efd31b72cdfa01ec5b74b56162503bfa12d8466347f",
+  "files": [
+    {
+      "path": "AUTORUN.INF",
+      "size": 43,
+      "sha256": "6332e2d779503c4231cb017930ff7dcd0d97b21bb6cd6764e320d0e984c31047"
+    },
+    {
+      "path": "DIRECTX/D3D.INF",
+      "size": 1580,
+      "sha256": "7107d8f5e9fd0688ee10f6dbc0c499f95c958ee4db1cc03539fb33b21ab2326b"
+    },
+    {
+      "path": "DIRECTX/D3DIM.DLL",
+      "size": 610064,
+      "sha256": "7c1d066070aa5743ca12a62afcbed2e39faf7a576d118520e2f60b8aa168caf2"
+    },
+    {
+      "path": "DIRECTX/D3DPMESH.DLL",
+      "size": 87312,
+      "sha256": "eee6397b6a19d71c3514910bf6ead1b28fe068834ec49e2ceb9d72e9fd45ae2e"
+    },
+    {
+      "path": "DIRECTX/D3DRAMP.DLL",
+      "size": 590096,
+      "sha256": "4b7c16cab3631715f38f89dfbee14148e2d17d79504f1652a97248f0790f307d"
+    },
+    {
+      "path": "DIRECTX/D3DRM.DLL",
+      "size": 437008,
+      "sha256": "ef5384bd48b78fe7bc93cb04191b79930ac2e456cfa6e22e8ba7ce9092945583"
+    },
+    {
+      "path": "DIRECTX/D3DRM.INF",
+      "size": 693,
+      "sha256": "9c3fc116dba3efef31876ea2e723d2743187e8fdfbe57bb88f50326551563d3f"
+    },
+    {
+      "path": "DIRECTX/D3DXOF.DLL",
+      "size": 107792,
+      "sha256": "6b6fe278c17a24af476d2ddf72857cc272b13d395710bcadfdfe031c8c3c3a87"
+    },
+    {
+      "path": "DIRECTX/DDHELP.EXE",
+      "size": 38672,
+      "sha256": "352902e1c7d0e8e153d8c9bb9549357d2bd579fa81e896b770719fff6d29d291"
+    },
+    {
+      "path": "DIRECTX/DDRAW.DLL",
+      "size": 310544,
+      "sha256": "9e5d2f561f1ee37a638aeef9b40df41e27bad9415cdf09a175d392b160856789"
+    },
+    {
+      "path": "DIRECTX/DDRAW.INF",
+      "size": 4466,
+      "sha256": "e1ac6c388db6d0edc369c723250f7c6194fa2e7190148bb78b3b5abe4c7e3c1b"
+    },
+    {
+      "path": "DIRECTX/DDRAW.VXD",
+      "size": 30389,
+      "sha256": "aaa714f18e61f8e5ec4ade66ba6e8961ef34d001c84ffca58f6c2339dc6ab7d7"
+    },
+    {
+      "path": "DIRECTX/DDRAW16.DLL",
+      "size": 28000,
+      "sha256": "e374c2d0ea99dd21828f57172e307db0fb90e061862b07158241f80f5264943d"
+    },
+    {
+      "path": "DIRECTX/DDRAWEX.DLL",
+      "size": 24848,
+      "sha256": "7620dff94126393d3b4ad68b676efd72e2489950fbc0846ef36cf90fb2e3864e"
+    },
+    {
+      "path": "DIRECTX/DIJOY.HLP",
+      "size": 16339,
+      "sha256": "05d319e57d459b7f5be7d93ef1138ee113d71f17ab5446512c548be6486f23b6"
+    },
+    {
+      "path": "DIRECTX/DIJOYBRZ.HLP",
+      "size": 13330,
+      "sha256": "704e41874229bc6835fc5f3e0aece8e5ef8b275fd5c9a24074eff4aa768a8867"
+    },
+    {
+      "path": "DIRECTX/DIJOYCHS.HLP",
+      "size": 12778,
+      "sha256": "4273c8e82bd47f1faafc0ea3093242d471563573964b7f377da8e2da43306cd9"
+    },
+    {
+      "path": "DIRECTX/DIJOYCHT.HLP",
+      "size": 19401,
+      "sha256": "b7601e40cb01c82e8a272c0d01de117d0a51c1eb0e6dda2a51b7513a1febbc7c"
+    },
+    {
+      "path": "DIRECTX/DIJOYCZE.HLP",
+      "size": 13511,
+      "sha256": "20083f8bec80be7dd843d7fe5f6b73256e2f05786f8e2e49ad0fe5c62a54670f"
+    },
+    {
+      "path": "DIRECTX/DIJOYDUT.HLP",
+      "size": 13271,
+      "sha256": "d974aa488939964788f4af80208399fb0c3863c430ec746938b63b1018309b77"
+    },
+    {
+      "path": "DIRECTX/DIJOYFRN.HLP",
+      "size": 13589,
+      "sha256": "67ae0b01370e03b57223f906ef270a7fe91cb578566e61f378b60702f9f5c091"
+    },
+    {
+      "path": "DIRECTX/DIJOYGER.HLP",
+      "size": 13678,
+      "sha256": "aac9d620926e8e1c27f35b284920b963e0f9e023c11c1e186005dd2d9fc1ffc8"
+    },
+    {
+      "path": "DIRECTX/DIJOYITN.HLP",
+      "size": 13493,
+      "sha256": "885c62a0e08d1929842a96e9b97cc44ae41c697701779244b32e75d0a61dd4ac"
+    },
+    {
+      "path": "DIRECTX/DIJOYJPN.HLP",
+      "size": 13424,
+      "sha256": "cb94aa28504683c0a4be83b40399d0e8a17ba4e3775ad9930f3d63020cda7afd"
+    },
+    {
+      "path": "DIRECTX/DIJOYKOR.HLP",
+      "size": 13647,
+      "sha256": "bbb491bc934a0d93aab0c6cf6def2e3e11014e08a3946f22278050369929ed39"
+    },
+    {
+      "path": "DIRECTX/DIJOYNEC.HLP",
+      "size": 13424,
+      "sha256": "cb94aa28504683c0a4be83b40399d0e8a17ba4e3775ad9930f3d63020cda7afd"
+    },
+    {
+      "path": "DIRECTX/DIJOYPOL.HLP",
+      "size": 13778,
+      "sha256": "9c0fd6d7d83a5ff6cf8926acd3b6133468fb0513372cdada33ac44cfa2ffb640"
+    },
+    {
+      "path": "DIRECTX/DIJOYRUS.HLP",
+      "size": 13812,
+      "sha256": "1df8a7ed94dd4359556b1ef7ae0c90e7a933fecfca0e288d013485a36d3a32f8"
+    },
+    {
+      "path": "DIRECTX/DIJOYSPA.HLP",
+      "size": 13618,
+      "sha256": "9a5719a0739d30b68a9fabefc76e90ae94b13c59d1960cd95046dc6fdbd64a9f"
+    },
+    {
+      "path": "DIRECTX/DIJOYSWE.HLP",
+      "size": 13343,
+      "sha256": "eb8696018ca70f8973a1dca7bf74ee6a72a16dd26ef0f9df1ecd99963b973818"
+    },
+    {
+      "path": "DIRECTX/DINPUT.DLL",
+      "size": 175616,
+      "sha256": "5640f0652e2e76f0546244d10ab09fabfc56928e3748068acc0941194c71c46e"
+    },
+    {
+      "path": "DIRECTX/DINPUT.INF",
+      "size": 13301,
+      "sha256": "622425235bdf1f725256d59365231167ba9bd1e829b062e6808a7a401c46d3f7"
+    },
+    {
+      "path": "DIRECTX/DINPUT.VXD",
+      "size": 16986,
+      "sha256": "aec1233d8bf1d1a3b92984aa1929a76f442178391334e347693ae2f72a57f8b6"
+    },
+    {
+      "path": "DIRECTX/DIRECTX.INF",
+      "size": 5301,
+      "sha256": "6e12b0cadabac43abbc00b7e21de30a8b3f739e4c3b6c357cb0950c9c9a0d1ce"
+    },
+    {
+      "path": "DIRECTX/DMBAND.DLL",
+      "size": 27920,
+      "sha256": "34bbec6180051a7575366b0ebb75e5fabd8f69ddaa0dadf29597cfe870005641"
+    },
+    {
+      "path": "DIRECTX/DMCOMPOS.DLL",
+      "size": 48912,
+      "sha256": "54b98047affd77b9c41ffb83044b8385877bbc1d4b53c1cae137953406b4c2ee"
+    },
+    {
+      "path": "DIRECTX/DMIME.DLL",
+      "size": 79120,
+      "sha256": "d3782fae58ac8486717b2c81e605c63f9e8ac1480e635f27a72cc23867e8fa9e"
+    },
+    {
+      "path": "DIRECTX/DMLOADER.DLL",
+      "size": 22800,
+      "sha256": "e2588b71262995bf921f18e2759a6593aebc495ff82f8abd3d5f69cd942c18ca"
+    },
+    {
+      "path": "DIRECTX/DMSTYLE.DLL",
+      "size": 82192,
+      "sha256": "07686a2edcbf5fcb88eeea5bb74c3e7e688096ca528acde3319c36b48b123f0a"
+    },
+    {
+      "path": "DIRECTX/DMSYNTH.DLL",
+      "size": 51472,
+      "sha256": "901413c8b5b84fbb26fff4b306aec490002853bb440510143c5d16b0b87524f5"
+    },
+    {
+      "path": "DIRECTX/DMUSIC.DLL",
+      "size": 46352,
+      "sha256": "2700edca65524fce32ccb39a15960da18f3e66e64eaaea75858fe82536282de8"
+    },
+    {
+      "path": "DIRECTX/DMUSIC16.DLL",
+      "size": 11328,
+      "sha256": "b02f527deee21a9642bd4dac681a27e7505e8ba023b08fd486310e76feb3457d"
+    },
+    {
+      "path": "DIRECTX/DMUSIC32.DLL",
+      "size": 16144,
+      "sha256": "331d518b16e683e12ac1b37b05229220acbcad96fd3cfffc8ab18f2f62d59c78"
+    },
+    {
+      "path": "DIRECTX/DPLAY.DLL",
+      "size": 39936,
+      "sha256": "7f3978149dd401c33ab0cf34bf776d794005dccf8307cce5006710976c6df545"
+    },
+    {
+      "path": "DIRECTX/DPLAY.INF",
+      "size": 14338,
+      "sha256": "12c609598d6f375c372070b6fd2da940f62fed0afda6f9a9b6baa5c8a6c057ab"
+    },
+    {
+      "path": "DIRECTX/DPLAYDX2.INF",
+      "size": 1549,
+      "sha256": "12f12b0ad6d19dfe5e79e6ba1ceb8f394fcd5d7af000cdfedfec3ad4b2d3103b"
+    },
+    {
+      "path": "DIRECTX/DPLAYSVR.EXE",
+      "size": 29968,
+      "sha256": "b10efcd391ea4238350bf966f2f53095f412d0eecd7456573e7bf9fd4756b5a7"
+    },
+    {
+      "path": "DIRECTX/DPLAYX.DLL",
+      "size": 215824,
+      "sha256": "f700734583d4b529467a4e72223630a8d841107988450f75f2be0d5c9ac67066"
+    },
+    {
+      "path": "DIRECTX/DPMODEMX.DLL",
+      "size": 77072,
+      "sha256": "804ceb1a6d86913c5096dcb0f0dc3de449f662a46322a706ed27c13edfa33b29"
+    },
+    {
+      "path": "DIRECTX/DPSERIAL.DLL",
+      "size": 41472,
+      "sha256": "cb1f629e92f41766ec3eae10779edbd122f5f636ebb4a835de8df28bbc81cdc8"
+    },
+    {
+      "path": "DIRECTX/DPWSOCK.DLL",
+      "size": 24064,
+      "sha256": "90e28f9d5b7d5f8c84b29b85b8ac94792524f31f0fbcfb93f4e9d1d9cc2f2a49"
+    },
+    {
+      "path": "DIRECTX/DPWSOCKX.DLL",
+      "size": 65808,
+      "sha256": "46c77f3105a395a31127f0ca6755a7fadd6166d3babfebc5f48d269c5d061046"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/5631_DIG.INI",
+      "size": 38690,
+      "sha256": "0cfbd2bada2dc84fe9665212942ccd93e85b6392d50e6df1a9ce1d47ce9873a3"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/5631_HWC.INI",
+      "size": 38120,
+      "sha256": "d3851a8e924820b3bcf507dfa729496a722617650d7f710e0efaf83d21147aed"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/5631_SWC.INI",
+      "size": 103445,
+      "sha256": "efdffb375b78b5dd6f4efc55e33a719d4dd73248552c4c9b19d0d2f7a60ed20f"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/8811_DIG.INI",
+      "size": 33422,
+      "sha256": "cd0472be26b6369bea3eb8219b74a3ec196497cbbaf048effdc10f2415b37a1b"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/8811_HWC.INI",
+      "size": 34675,
+      "sha256": "f7c0c60d51b99d8d199c91519df11890372e13ee3ca40fd5aa0238730f78e8b9"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/8811_SWC.INI",
+      "size": 36613,
+      "sha256": "b3a642b234b5b6d8dd13fe74db25bd57328b78e5cfc5925b8ff862a9374a8f81"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/8814_DIG.INI",
+      "size": 47471,
+      "sha256": "92d5d8776cab9e124d6fea6093ade3aaf09be740a670ede08f6cb2bde6920d2a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/8814_HWC.INI",
+      "size": 37651,
+      "sha256": "210ee517be154b93a0e3ba15ff9afe5daaf8297fc1cfd8edaf4e5c74092f6ba9"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/8814_SWC.INI",
+      "size": 37651,
+      "sha256": "5d60f4553a57cfcbc4a5cc466f28d6bce48ebd1b92db4f7255e90210c7669095"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ATI.VXD",
+      "size": 27427,
+      "sha256": "65988d693ed8da92b7049baae16a5eb294493d43fb558721b59428f03843c4a5"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ATIM32.DLL",
+      "size": 10752,
+      "sha256": "f4693779f2a98ccdad3fc441ce339b5d230d4d01fd8974f46a6759e786d584cd"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ATIM32.DRV",
+      "size": 99184,
+      "sha256": "ff31777ae66acc912663f1b693e0e16d98197c69a6c326f931f03dc6eb34afb3"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ATIM64.DLL",
+      "size": 18432,
+      "sha256": "178a55609de60873cf3139e1dde0f599b4c575dd4adafbabe36d7365dd98def4"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ATIM64.DRV",
+      "size": 84992,
+      "sha256": "1eddfbee82c6d675eac1295e1d1210feef5d543cd8679eb4050d227937eaf5ee"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ATIM8.DRV",
+      "size": 129584,
+      "sha256": "303565704b22b3e0fd2a4d437d388dabe0985d8a2a4364cb60f83d5d064910f6"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ATI_D3D.DLL",
+      "size": 169472,
+      "sha256": "7ccd24576e221e9425163934ff8fdec8fc0d6b456d9db556aa574f535072153e"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ATI_DD16.DLL",
+      "size": 10960,
+      "sha256": "b58cce587431db12416e0dcb2aa49c98140e65023405388455e1a2cdc9e705c1"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ATI_DD32.DLL",
+      "size": 335360,
+      "sha256": "47171e1b0d10782065fb499dfc5ede7e2e1c257a2634e714d21f5ea8f838cb56"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ATI_HAL.DLL",
+      "size": 85440,
+      "sha256": "c40746a1d9dac7b266724ca1a5fb749d9e16f699e034f3a57cf2be61786d7af5"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ATI_M64.DRV",
+      "size": 325696,
+      "sha256": "dcec66f7f932bb21955abb7633f28a0c9349585ebe3b884e44db856ff35b7da9"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ATI_M64.VXD",
+      "size": 29827,
+      "sha256": "5d2071bc781c141379cef9d194f57e50a65ddfe950e81653323b2ba8e6d90588"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ATI_VPE.DLL",
+      "size": 18944,
+      "sha256": "1b2606626b565cf0266bd367a2608c52a762b1a1566eac8782bb498a3fac218a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/AZT16.VXD",
+      "size": 26770,
+      "sha256": "2f3fc70ecd791fa41b6d97e32de572c4633da7d558cf83741978f176cdc5994c"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/AZT16C.DRV",
+      "size": 42080,
+      "sha256": "f6fca7606f25a802658afe28aa79894ed0fd410b919b8a80333ead26ac56e39e"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/AZT16W.DRV",
+      "size": 43664,
+      "sha256": "dbc7ce21abb5788fcccb6b5cce92b6fc93c16d01a4c01bf4c521978bf5c04f6d"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CHIPMM.DLL",
+      "size": 13824,
+      "sha256": "ca51c73f53b00cca336c8bafce901ef23b9b73ea0c767b3c7ce5012c3838c11e"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CHIPMM.DRV",
+      "size": 53984,
+      "sha256": "3efb83e99e97898c0003217ab79e533bfbd058b7b7ed57fdd5e3a4426500b21b"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CHIPMM.VXD",
+      "size": 24672,
+      "sha256": "4efff3bf678b9598c41e52141df114b77fb68f54cceac8822d29bdcb2d0b33c7"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CHIPS.DLL",
+      "size": 9216,
+      "sha256": "0e4e9a4984699e29b9067322764528b7d500fd5982edcba6ef305843859563ee"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CHIPS.DRV",
+      "size": 29280,
+      "sha256": "180211f4e3efe3bd42fbdd070baad6f6387655ea3c975b09d1969f460d1ef27e"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CHIPS.VXD",
+      "size": 18591,
+      "sha256": "d1a2d8cd06bfcdb2602b7eb1b19c2d0d7b21cb32bd70b3a1d781e209762800b3"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CIRRUS.DLL",
+      "size": 23040,
+      "sha256": "3130cc187ab2d4c33c7abd7801ebfcb9c040150e2e208fd8e2adda73a4092d04"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CIRRUS.DRV",
+      "size": 70704,
+      "sha256": "fad25aa80fd7af730fcf6962f78407d943216ba6a60cc3316c33f60fce363cbd"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CIRRUS.VXD",
+      "size": 18477,
+      "sha256": "3b11c5bc8659f613a7079cff25a1132dbb577a42c27be90f29b56c26ff5ff4b3"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CIRRUSLG.DLL",
+      "size": 24576,
+      "sha256": "5a7fea4d7099950cfe1e0c6bd5d568f24a5672b379fcf0296059170fc2ce41a8"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CIRRUSLG.DRV",
+      "size": 199568,
+      "sha256": "baea088a2d92805a65d79f7ca45f0ecb99c82cd8d566fb87ff25da56258e76a4"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CIRRUSLG.VXD",
+      "size": 16549,
+      "sha256": "d0d94182d278977da93ad5de5d31075b6958a3bb6744dead02816737f3ac5fee"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CIRRUSMM.DLL",
+      "size": 46592,
+      "sha256": "64be695bf09fad4b8fa75bbf305a78f820518b6edef0ac306eddb8d65ffdeb10"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CIRRUSMM.DRV",
+      "size": 77584,
+      "sha256": "ba2a49babbc45208ef248108577b2b9e5f241b176b20e44fcfd2a822a78c810c"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CLD3D.DLL",
+      "size": 402432,
+      "sha256": "1ade0e940f71d4ba7fe740f71698be0a59bbbe2a4a902582ba713267f64c9c46"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CPQ_BB.DLL",
+      "size": 3552,
+      "sha256": "ca3a4b3ba62c5cfa0dc8846275fa37428b45c9f2f9d31551d3d97657edadc236"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CSPMAN.DLL",
+      "size": 18576,
+      "sha256": "09cecdf18d6f6d7bfc05b29e43404768d956480fc416177e72e04c920ebcc132"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CT_65550.DLL",
+      "size": 3600,
+      "sha256": "3df2c14883418baf4eb436d115619c2be5651191774b355e7a79aa5556f25d52"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CWBAUDIO.BIN",
+      "size": 8225,
+      "sha256": "d711cf9b6425a4875ede5002c63a9d7647c947b078d280d01e84a1805fa8807e"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CWBAUDIO.DRV",
+      "size": 227904,
+      "sha256": "06e7cfecbd2a94be42d8fbf2eebacf0a3b936f169de6d4e94e4dd5f0708eb891"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CWBAUDIO.INF",
+      "size": 27971,
+      "sha256": "71ca7e4e6227dd671295c400fbc31dfaacb4b9ba236d507fa75b6d1e1c70c4cb"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CWBAUDIX.VXD",
+      "size": 101399,
+      "sha256": "2624ce648910eefe5025f5c10e1b25bee35b29b27b7c3b21270bb088a968ca21"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CWBFM.DRV",
+      "size": 21152,
+      "sha256": "ff882c291b2bd0e03f47e05144fc2907267923619549767d8a15040119d7c577"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CWBJOY.VXD",
+      "size": 8124,
+      "sha256": "fc3ad053acdd8508638a1dd1e1ef1b4108271521748a90d73564c9fae7295621"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CWBMIDI.DRV",
+      "size": 9152,
+      "sha256": "b251e30fb2fcd5b20da75ca7720fdf2d4444519f9fdf86012599c868687dd6ea"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CWBMIDI.VXD",
+      "size": 14513,
+      "sha256": "4732e1d9fb167c10eccae1e829d11b07ac1796b5d01d690f6a054b44e3529ddc"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/CWBPCPLE.DLL",
+      "size": 38912,
+      "sha256": "903c8203e3cd76485dd4853eb914600270284c4adf8f1d847a7b425ece24e259"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/DRIVERS.DDB",
+      "size": 19409,
+      "sha256": "fa2e74da82d80821f4c6a059ced48de66290965e771f1fdb34e594f6f8ad3a73"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/DXATI.INF",
+      "size": 9752,
+      "sha256": "08a23d6d1e8929759d3e219bd97bb74e781646eb0d84793f3cb2e15d4f1fa389"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/DXCHIPS.INF",
+      "size": 5283,
+      "sha256": "b5824c616a126825c3011ffb84a063cf7cb71e8adcb9fae43265b2e3d204176c"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/DXCIRRUS.INF",
+      "size": 9815,
+      "sha256": "d8b742522d4cc44795b56330ef2ed07fd8b2d19253be6979616bcd0f07181051"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/DXGLINT.INF",
+      "size": 531,
+      "sha256": "42dd95635b16306d3df03ef3d901dcd073c1b19a673df0253f9e4c4dc3c1dddd"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/DXI128.INF",
+      "size": 2931,
+      "sha256": "41e6825577b7ff78763eb511ebea65c1f813d20b61086f787d36913db5d3ef00"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/DXMGA.INF",
+      "size": 2469,
+      "sha256": "6fbeef747fe968c874f464856db57b895177ec5f2b4d90f6872711bfea13e472"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/DXMM3DFX.INF",
+      "size": 1578,
+      "sha256": "92fd91190c08aa0292dbabef9bd4af4993ca90f7b352615b911cdb8799193558"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/DXNEOM.INF",
+      "size": 2257,
+      "sha256": "86f187585a1d7c52991595910a69e38a64bad460c761974a81df999aa12f2b97"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/DXPMEDIA.INF",
+      "size": 6296,
+      "sha256": "c1fb8a73d3039919bbd278aa90215a134b3c8621632c9e8fd2296782363a553f"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/DXREND.INF",
+      "size": 3717,
+      "sha256": "f601bd5e15c24a69cedecda71075002600837278b0c31bf13fe9a8920d3dd2c4"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/DXS3.INF",
+      "size": 17315,
+      "sha256": "9ff0c06c7461ce8cc205ecb311f47d0ec7da3ea121b0b2b10063aa2f5e37a758"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/DXTRID.INF",
+      "size": 2571,
+      "sha256": "25f73fcd4114ce3db1672ac270f4da12e3dcc8b3c6f88ed828588a3ba5df30c4"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/DXTSENG.INF",
+      "size": 5961,
+      "sha256": "9d5a55d8c9eae24183b37a9eed84013db6d11cc31667fd10010bc94a6c14b12d"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/DXWD.INF",
+      "size": 3579,
+      "sha256": "90c3c182b24890f41e9f20858daa51ef0816e9495e25b172b05e9d1020408f5f"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/DX_VER.DLL",
+      "size": 3952,
+      "sha256": "820c0cf5bd6ada73d549a91e4d3b872ddb222703bd0e01a724ada82ef26019ac"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ES1488.DRV",
+      "size": 43936,
+      "sha256": "6d4486074325d86ce8486158d71546b97e55b9dfee1c21f1dc523897d109ce09"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ES1488.VXD",
+      "size": 20116,
+      "sha256": "d609ed5fae36de4c0dd1e75e570575661e380a36f96df5567d480d4eaf8e64c7"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ES1688.DRV",
+      "size": 56192,
+      "sha256": "59060098caec6269faf620ec42fa55051dc2146956a7ea0535c8d9ec7c112d91"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ES1688.VXD",
+      "size": 32382,
+      "sha256": "1b9bf4c15d15a75ea30829750130666821846b26458861111350f1ffdb98533e"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ES1788.DRV",
+      "size": 57472,
+      "sha256": "8a6f02f8f5b171c1a449ed63df19c4b6b12c0989257d0f946ab3aca2ddb2a914"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ES1788.VXD",
+      "size": 32382,
+      "sha256": "d4447884ccd78bc11223f8ee01def05852fa314a894e4965108c686b5a072dce"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ES488.DRV",
+      "size": 36976,
+      "sha256": "9c27c9424a333e75f6014cc6d3d1bbf35615b76c273f3b2c332d3315f2e818ce"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ES488.VXD",
+      "size": 19603,
+      "sha256": "1cbce3294665a0b50211d07408a9e1dc5cb71dcafdfc9e5ac19ae0b3a042cff6"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ES688.DRV",
+      "size": 47008,
+      "sha256": "c02d324daaed8f05e33aeef308d6a81228fa853430474ad674e84ee4bbffb15d"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ES688.VXD",
+      "size": 22675,
+      "sha256": "7780872c0da1bb255d9dada8f7cc26ab7b09caac39af62ee2bc5a57de434c16e"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ESFM.DRV",
+      "size": 20320,
+      "sha256": "0fc19a17c6ecdd7450e074e197cbca38255e7260dc4dd0e6c0d7c5a10b101a5e"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ESSFM.DRV",
+      "size": 17920,
+      "sha256": "4babee43ec465b5b116bdb706df89cbff985452e191d1942163048eca987ce9a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ESSMPORT.DRV",
+      "size": 9904,
+      "sha256": "130b5a893242d2765b422650beb1babf410420c0150a255e68a0d1bd85e1d247"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ESSMPU.DRV",
+      "size": 9776,
+      "sha256": "d69d1252d6649efad58c3ffb61942ecb86bc823334d1ad8f7814e22e8fb62795"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ET6000.DLL",
+      "size": 41472,
+      "sha256": "0c8b044baf7351c264c77b9939c72afc2fe216402b9eae3881e66bd7101f711a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ET6000.DRV",
+      "size": 69920,
+      "sha256": "81f3c97347a23106cf68243df40e2ecffcd237891e82666f90dcc7c493f5fea1"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ET6000.VXD",
+      "size": 17443,
+      "sha256": "09f3e323bcfd423183fcc0eeecd963065b528d5662b0ac092bdf13e70b9914e9"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/F3AUDIO.INF",
+      "size": 6500,
+      "sha256": "a22c5f53189a2d3e1b40afeea5e8f3957d14c6146f0f3fd049e774092d1829b0"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/F3DRIVER.VXD",
+      "size": 87152,
+      "sha256": "4b87fa7764c74292e1b854f9bca526536123e50c3006dbeff1b3a99ebc63dd1e"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/F3DSOUND.VXD",
+      "size": 96851,
+      "sha256": "1fc6372f79bec417529da974861dc89beaffdd4a8239ef7d4ce665442bbbe766"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/F3JOYSTK.VXD",
+      "size": 5945,
+      "sha256": "70cf319b7ad1c69ad7de23e0c67385db168b3527e4cace17aad151ce27aa4b11"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/F3MIDI.DRV",
+      "size": 8720,
+      "sha256": "402df33c1d5dc0e66466be3bdb692174e7772bfb5c0ad23ae3172a82d938ab28"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/F3VRTSB.VXD",
+      "size": 23160,
+      "sha256": "a4d9899a3ae6b28e3874034304a89be0691178fb240ddbd25bdfeb8b1708fd73"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/F3WAVMIX.DRV",
+      "size": 47504,
+      "sha256": "b7841ae77544223436911a10b39e5a42ae27c97655a75243544a988a17a274a7"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/FINDMVI.DLL",
+      "size": 5728,
+      "sha256": "81fc79eca3f41f3915963800c9d4d63025c0fadb14589ec04c3c17fb85f50e5d"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/FRAMEBUF.DLL",
+      "size": 8192,
+      "sha256": "4d19a075f21339d3881ad968b636cd314bc912f8ff42a470de281140f0f639b9"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/FRAMEBUF.DRV",
+      "size": 22192,
+      "sha256": "b35dd1b6a5b7a8f1656fb612fe085102d5641d5514b57a6fd26322ded4119d41"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/I128.DLL",
+      "size": 115200,
+      "sha256": "14c06ca2584da36581b14ebd2d33aca22d009b9cff8e782a059645074aeb71c0"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/I128.DRV",
+      "size": 42624,
+      "sha256": "6b9fb37c0370ad1625e0c76381352dd937d4aca52c6125a82e1a1048bd30011e"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/I128.VXD",
+      "size": 14972,
+      "sha256": "2bde593d178a5ab24a913a7cf208cc1b67a3b8113d307a44b2ccf2ae94d11b5a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ISNA.DLL",
+      "size": 6064,
+      "sha256": "8f4e7d6d86c83b267a25d1f6d3c0334c8bc98c43d0676dafb15b881a582a56e0"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/ISS3_765.DLL",
+      "size": 3520,
+      "sha256": "cb00cb595584a49a0d8123729fc62f2e8d13f6d532eac6c76dd2091b6f3e8d53"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/LICENSE.TXT",
+      "size": 1315,
+      "sha256": "e76173bcf900501328a990f5ec03ee55a2e5ab98d23b44512c5335c669d298a0"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MGALLX64.DLL",
+      "size": 96304,
+      "sha256": "c0a16c38fbc1093c5a89cd51693e2dc9d063afbaf5a1aad2d26034aa44160bc6"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MGAPDX64.DRV",
+      "size": 125984,
+      "sha256": "5b4aa129d4c346accadacb51bff127dff485210317f2364ce76276846cd9d70a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MGAPDX64.VXD",
+      "size": 31798,
+      "sha256": "7efa96080be0533a6d2751254bb22292e39fe5cbb25fd3e7f970d9d95072b1f8"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MGAXDD.DRV",
+      "size": 21532,
+      "sha256": "04309fc43e2ab4d709ed3392cfcb28bb11546ac16c0912162d42ff05b5405b8a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MGAXDD.VXD",
+      "size": 9846,
+      "sha256": "d1f6f887b095ce7ea9baa0d9fd74b895e76abbd422189fb82eb6e1e2c0da7678"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MGAXDD32.DLL",
+      "size": 225792,
+      "sha256": "a83a87e632e61856890f95bab38ee1e98f6905b21abae1ebbf01afbc267bc3d8"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MM3DFX.DRV",
+      "size": 12592,
+      "sha256": "8ad683854a06890e2b61a20960e0b3461ee2a47e00dd84c143b426dbc3cc6822"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MM3DFX.VXD",
+      "size": 6077,
+      "sha256": "bd91439451aac4f0e486ddbfedb104ce538821942ff029524d3467b15e9aac95"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MM3DFX16.DLL",
+      "size": 4816,
+      "sha256": "8ecd6080352598677683e551bca2661e450d67a6da4bda36dbb0c3bb3e471f37"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MM3DFX32.DLL",
+      "size": 220672,
+      "sha256": "22b96252273f8f05a79030671310f4067f9d246327625808dee27f6c4e893b7c"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MMMIXER.DLL",
+      "size": 5152,
+      "sha256": "7ee8ff2b21b587e54f0fd1c7f7de2b2edd8e4dd19ea2065f1fb4de2699b4e137"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MSANALOG.VXD",
+      "size": 12101,
+      "sha256": "d5481789f15f29f8b95895a031d17f8897617d2eb2a6ec1119e76102f508f495"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MSDDRAW.INF",
+      "size": 386,
+      "sha256": "6e65280956bdc6b72e2e770acdd503967bc916ec07fcb76a72d5f351612db832"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MSDSOUND.INF",
+      "size": 313,
+      "sha256": "77662d1e460a573b48d69e2912e5b8dd99962b86969e05022de96ca0f1925aca"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MSJSTICK.DRV",
+      "size": 7744,
+      "sha256": "54fbb042f67e0e2d26d28213f645f0316a4a3d8af0c69cbecb4dd7fffa507f44"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MSMPU401.DRV",
+      "size": 8704,
+      "sha256": "41283e55d8b347c17b852c5c5fcf5766266f718835b4c29ab0e10c0f4b33ba1e"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MSOPL.DRV",
+      "size": 17952,
+      "sha256": "5dca92c31c495cdeb1b5d8f078e09207620da440637bbfcb59cd075ce057451a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MSSBLST.DRV",
+      "size": 40848,
+      "sha256": "5973d6f8b6807729ee198959d79c4c0b4ce3c9290b10909789cf81c4fde5398d"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MSSBLST.VXD",
+      "size": 21154,
+      "sha256": "b3cf4618893afbb562196b257c59cb018d2ca8bbe1facfa6f43bb0c7f78fda2c"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MSSNDSYS.DRV",
+      "size": 40816,
+      "sha256": "31655566c63142050d89d2185bd55e0c2d46a99941dbf7c2064e8bc0a0b5afc4"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MSSNDSYS.VXD",
+      "size": 31472,
+      "sha256": "920a57d11cfe0071542e9816bf3fe47fcc89813b14e318daf74db1b9b9c54e5e"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MVI514MX.DRV",
+      "size": 38432,
+      "sha256": "5267d509605abc6b6d1c7bf02c07edd01fb459610c0757696895e4a90e10558d"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MVIWAVE.DRV",
+      "size": 19760,
+      "sha256": "8995fc6d0407f4d51fa8c51def222f6bdec17a31ce81527aa54e76c1e0b6869a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MVMIXER.DRV",
+      "size": 59568,
+      "sha256": "077731085dacddacb9a64ed6d1df8c265d152d2ea6fe425113e2c9fcfac1a0cf"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MVPAS.VXD",
+      "size": 8898,
+      "sha256": "0c8ab89f75bcc6ad55cd6f0e67d17285e609c72be3e03c758a57a5912aaf968a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/MVPROAUD.DRV",
+      "size": 26128,
+      "sha256": "22d8fd3c958e18f0d5833c67edcbf0fd17b37b6e0c0fa8203b760d49ac6fd87c"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/NEOM.DLL",
+      "size": 15360,
+      "sha256": "756ae0007d2e59ea5d9686df28e6bb538457436c34e54dd5eb9af8eae17bff46"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/NEOM.DRV",
+      "size": 70128,
+      "sha256": "1a2462b34f8ebfe21bb5f978d611b7f0db12f05f4ccd50e0b7e242a98eb0a030"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/NEOM.VXD",
+      "size": 16119,
+      "sha256": "0df2783dae315fb7e0c1c2dca896c81801080f2330db4677fbbb36e010450969"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/OAK.VXD",
+      "size": 14477,
+      "sha256": "8107ecf9bea5e1c883a4a142717803d9bdf7f85d6583faeb14768610fbbfa934"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/PA3DMXD.DRV",
+      "size": 53200,
+      "sha256": "6f5a42d50f074e86a45d823ab76cfaab5f9bb5b6ccbac131f158401697f6a225"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/PMEDIA.DRV",
+      "size": 57696,
+      "sha256": "6f26aa98878b5a1ae10737945f02d393fac8bf5b7b0ea28c175489a373ca7393"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/PMEDIA.VXD",
+      "size": 45329,
+      "sha256": "32c9cc3608765b32d77747c960906b897092231717b5342c12eac0d5ee017280"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/PMEDIA32.DLL",
+      "size": 371200,
+      "sha256": "bb73d0584e90e6ffe5f14dfc2ce7b21682d19c36ad4ccd9473d292d2c580c091"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/REND.DRV",
+      "size": 51344,
+      "sha256": "ccd5ff10f518670cbdb2d003da353bbf64e23396d9e2adbe13410ba07d2b75b9"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/REND.VXD",
+      "size": 10851,
+      "sha256": "d95e042a8c4c837d37ebdad57321b6c76600f18ad600d9f49ca7551bea53bc17"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/REND2D.UC",
+      "size": 22213,
+      "sha256": "481cee13c14dc4e955b6420ef3ca99c49cadbc56fb0b6a107eeed1f3e7fec627"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/REND32.DLL",
+      "size": 295424,
+      "sha256": "9cc3b161a1ca9951cddfcd3d7514391cb9c63a80c6292716913108ea9ef6d6c5"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/REND3D.UC",
+      "size": 70905,
+      "sha256": "06e248cf16039bd0c2f6132f4f4a330e474ab9923a036e14019e2de74774c8f7"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/RENDUC.DLL",
+      "size": 21488,
+      "sha256": "68254ea0981dba9324d482439644500c91898f2def0e4141bce6c2171eefeb72"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/S3.DLL",
+      "size": 33792,
+      "sha256": "356083d9aeb5e31de7e1f851101f1f9f72dde57618d91c45453850c84939af02"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/S3.DRV",
+      "size": 136352,
+      "sha256": "67c3ab8dd3a7c23d8fda9373fec8256c682ed62c193e2035aef05f32f9245e6b"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/S3.VXD",
+      "size": 33854,
+      "sha256": "21469dd35563b5faaf9176cfa68087916567700f63e5dcf300c7d5e1e9033819"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/S3M65.DLL",
+      "size": 27136,
+      "sha256": "e5a9fe5959a2d708927e13cf0f164d66c7aba70ef3e34af25b77cfd8c0ed951c"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/S3M65.DRV",
+      "size": 141952,
+      "sha256": "d211e1acf8051a972fc12f3d5af5caebc39597936b42e45de5fefdecbcffaa80"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/S3M65.VXD",
+      "size": 25811,
+      "sha256": "8d0554a486b07c27bf450aa92083541c55e3d868886a2aa640ed23da6be92c6d"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/S3MM.DLL",
+      "size": 74240,
+      "sha256": "d1c222cfc118198b3f50f0cecf6d40494f610b761ee42b478afd1bca1985433a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/S3MM.DRV",
+      "size": 142736,
+      "sha256": "a7c39fd888de678b2a69de1546fcf7fed3d7a90f14e51170b14b9e09722d3703"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/S3V.DLL",
+      "size": 326144,
+      "sha256": "9303193b0de7cf993e5bf5ebe4555596c4299080849aca879e57771d233aaf96"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/S3V.DRV",
+      "size": 117296,
+      "sha256": "e8885c47f3dba4d026012ee6c7fb9ba05459b9c162b6d841e4d70d07d9549878"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/S3_CP3CQ.DLL",
+      "size": 4560,
+      "sha256": "15a455a7e69cdf70f05f75ceb3adc767e5b27ed1b8ef9ac239ec3d5aaf8e210d"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/SB16.VXD",
+      "size": 114237,
+      "sha256": "c1f5f2f0f2fa8e9e9eaa1767f5ed29a6b5304e6721119990e1a7f5dc83e7f0dc"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/SB16AWE.INF",
+      "size": 28317,
+      "sha256": "d8f2309c51fe8e5e7d54cf2ac2a742eb9001ae217a4ddd5db4fa95876f98a228"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/SB16SND.DRV",
+      "size": 75392,
+      "sha256": "e3ecd9adb8ac16351155f016b583335a9ef12227ec375812592c8c508a17b10f"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/SBAWE.VXD",
+      "size": 78954,
+      "sha256": "daef4c025b8ea855008234f2e6e68ce892d9ea2e3d470b1f92e2302c8a41cb4d"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/SBAWE32.DRV",
+      "size": 31456,
+      "sha256": "4f7b7c8415e4d679fe2a1c8b45430e819a05b1fe82ad5fd0952f3c34a20fb5c6"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/SBFM.DRV",
+      "size": 4128,
+      "sha256": "6a13eade0ecafaa92a5dd088c5f1a958525a433a670bda91d3452e709e448a93"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/SUPERVGA.DRV",
+      "size": 52320,
+      "sha256": "15a273ffad2e690ce35d2565d2e2d3f71d2111714502f7d09b3ed879bf4327fe"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/SYNTHGM.SBK",
+      "size": 34832,
+      "sha256": "fd2e35a260fef22fe809918dda3c921c6d48d53a29c3515af8a41019ce72d586"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/TMV1.MPD",
+      "size": 12048,
+      "sha256": "dd7353ff51b896bba290e6823ed5e64c262aed466fc1b3cc840aa60250026cc2"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/TRID_BIO.DLL",
+      "size": 30400,
+      "sha256": "6e0b0b2d160e3dc61c79ea440831512597d9dc704a6274e0b6fb760c50e5fe69"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/TRID_PCI.DLL",
+      "size": 22016,
+      "sha256": "87551635ad2762277a0176237304c31164a4ad3cb7f9fab701adec1ad2e8d4a3"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/TRID_PCI.DRV",
+      "size": 50096,
+      "sha256": "846d94eb2fe630d73ecae0d78f566560993f04c2eac6e87f04de6bed0a04e0d1"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/TRID_PCI.VXD",
+      "size": 14313,
+      "sha256": "13810a250c03afee2438bd6c5a0439183e90320356df299b4324b945c77d2432"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/TSD32.DLL",
+      "size": 17408,
+      "sha256": "5eb3b2462a057eb7a50aa41eaa7a9b5f4daec313493e46439188e23de35e7a89"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/TSENG.DLL",
+      "size": 10240,
+      "sha256": "edb037e8f7e283b257f4d0da629efb4bd0fa690d2bad5b4425b778401d6200e7"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/TSENG.DRV",
+      "size": 37824,
+      "sha256": "2411f7deabf761716ed7fc5b5f86ba73d20c7101e9327826c76e8a7304391e62"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/TSENG.VXD",
+      "size": 14536,
+      "sha256": "30b132cd6810b80802c53424378cebb207c5e129aafd62d80c4234bf0305dfe4"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/VGA.DRV",
+      "size": 52064,
+      "sha256": "1856a8dad0893d036240313df67152ed0f0d2ac04de7146a9b21ccd37247ef12"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/VIDEO7.VXD",
+      "size": 14943,
+      "sha256": "d8f06c5967d70f0145a77fd5c8c0dfc84bcc5d24d1eb1ee7bd561bfb12a3ce77"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/VJOYD.VXD",
+      "size": 30320,
+      "sha256": "4d00959d7763a8786643e2005d7b95b5a86b09cbc94d86eda6db36a7a001347c"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/VMVID.VXD",
+      "size": 18586,
+      "sha256": "4c9133238e73f7bbf05db8f77c1621f568a4eaf9e3c25c9b7b09423235f38814"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/VPASD.VXD",
+      "size": 24162,
+      "sha256": "a5e7d394377c51a679945765d873323ff34c431af9fb9b9e2a040913edf27968"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/VWSTREAM.VXD",
+      "size": 5175,
+      "sha256": "572ed2fbf7822dd8f2f054d1155f9820edd153fc886c63fd28096809c6581419"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/WAVE.INF",
+      "size": 58179,
+      "sha256": "8b1e3f833679f36b9e11aa48f62cf3d00725d9378676c5494b995cd6474bf7d5"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/WD.DLL",
+      "size": 10752,
+      "sha256": "0371b725cd368d335c4fe6496b0a4a948d0e1db565c45916ba69f89f08a43a1d"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/WD.DRV",
+      "size": 25840,
+      "sha256": "77e12dd4388ad9f9afec1291b2800bde31cac2c44dffccfde01506d34bf89633"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/WD.VXD",
+      "size": 18333,
+      "sha256": "65f4508c24102df31ae11860f0c0a36a8859c290aa4d70295e4bed65f500b27c"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/WFM0200.ACV",
+      "size": 13456,
+      "sha256": "f1ba7c1dab278454e6bddc48f71118c0514e54cb898f38dba275ead29e43da16"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/WFM0200A.CSP",
+      "size": 2238,
+      "sha256": "fecd9e22612ca089412b30a72688544b166d8e84dee4cb09adb1359e9fedca14"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/WFM0201.ACV",
+      "size": 5184,
+      "sha256": "e1e8615a5d789ff005b89fa306ff0a4b9ec1ff844248f1a48923968264bb784d"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/WFM0201A.CSP",
+      "size": 6776,
+      "sha256": "a917422449b168714a955afeabfb7ff825f5e12a79353f499530b0d410ea75b4"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/WFM0202.ACV",
+      "size": 9056,
+      "sha256": "5b0493d395d1dcf10cf50762d93d2b02890270a805c05bc122d639d96073886b"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/WFM0202A.CSP",
+      "size": 9004,
+      "sha256": "1a366490e6ed0c2bcec52bfe9a81dc61be51f0f3a6ba49ea815de23cb6e71671"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/WFM0203.ACV",
+      "size": 9056,
+      "sha256": "02aaf0dedd47e82ede36c9fa7306dbc107ec23e98068e66de965fc613ed5a9b5"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/WFM0203A.CSP",
+      "size": 9004,
+      "sha256": "edb3a97141d29ef53ad56dcb5995cd095890c3ab9225c5211da559afc3d4153a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/ENG/WSTREAM.DLL",
+      "size": 9712,
+      "sha256": "5a191868a5d43aa58b7dacdc7e8d7d4e293d9f0d170f42f2716c77f44f1d5476"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/AZT16.VXD",
+      "size": 26770,
+      "sha256": "7e0ca8c5342016de6d3fb2b95b36104dde245073f98dd9be8875ec61a0f66de0"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/AZT16C.DRV",
+      "size": 41792,
+      "sha256": "00da88f340ef797dcbb0370cb97f1e30eca3a40c2de0ea4104690664bb3dcfdd"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/AZT16W.DRV",
+      "size": 43328,
+      "sha256": "8c5fb5ba2f0f5aec79ca6d21d057e7617b5db11f687c727634af6318fba68a59"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/CWBAUDIO.DRV",
+      "size": 227739,
+      "sha256": "4c3e102406c20bce3c1db39a777f13548fa28a8dbb9c0b795f58fdf22446ff28"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/CWBAUDIO.INF",
+      "size": 27993,
+      "sha256": "33a0617ccf6e04c3554fe99bbdae81fe1bccf1bd20bd18ce7366c81d7418c7c1"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/CWBMIDI.VXD",
+      "size": 14521,
+      "sha256": "257d2899c98c5becae154289ed614cccfe79f6d7bdc5c614e2a0a9cfdaa96ee7"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/DRIVERS.DDB",
+      "size": 19409,
+      "sha256": "1c4306111bb48c9a15ea0d4347846aaac1f63042e2f5dd8742c8e510a70229bb"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/DXATI.INF",
+      "size": 9850,
+      "sha256": "6f320c5c1f0302f80a441f3f67cffb1de21f0831efa5139679d7c4abfb1a496a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/DXCHIPS.INF",
+      "size": 5346,
+      "sha256": "2fa85e3d19a9906a8980a6453c5df1821968bee7aba2938d5cc54459e56499cd"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/DXCIRRUS.INF",
+      "size": 9885,
+      "sha256": "825caf9e6ca23486a193f34d374d79f8fe99403a9f23717508952c986ddc686c"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/DXGLINT.INF",
+      "size": 526,
+      "sha256": "7b57c5309488dcefae3454cc8ac42dd3a7599d9b587152275cce8e36a9016010"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/DXI128.INF",
+      "size": 2952,
+      "sha256": "a26e7187700d33dda7beaed1f896afe68cb9706e7682a94f36740e774bdc8aaa"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/DXMGA.INF",
+      "size": 2511,
+      "sha256": "3e5d4f18ee50cca9b78d55853f014957200dfd21c68c4aa3b6207319db79fdb2"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/DXMM3DFX.INF",
+      "size": 1606,
+      "sha256": "36cbaa5c51c8715e4207b3e7f6c921ded667f79e958644d9ad900fc754e6df10"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/DXNEOM.INF",
+      "size": 2278,
+      "sha256": "665158db08107750019ad55c4c8bb1f736264bc869917adea39ef9d557a005be"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/DXPMEDIA.INF",
+      "size": 6317,
+      "sha256": "642b815198a3c87c9f456ced0db74d65a71fa99d9f2db4713b5cc80d8b63784b"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/DXREND.INF",
+      "size": 3759,
+      "sha256": "66eaa0bc2d3b859222ec97d191a5ac82f4c2384f239a5f6329d0d1264dbbb31b"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/DXS3.INF",
+      "size": 17462,
+      "sha256": "6e5e5bdba2c1972ba2bbaf1b5ac7f6d262c2da2b223c7853f1ca9827653373de"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/DXTRID.INF",
+      "size": 2599,
+      "sha256": "87090ede2be6b9a1dd0b42c728d59aa2d2e0bb7d602be5f67967e08e9080c255"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/DXTSENG.INF",
+      "size": 6017,
+      "sha256": "bd8ceffc6dfc81f112712ab7f4dcfe2e057c609c3afa2f761a20461b9a111f3e"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/DXWD.INF",
+      "size": 3607,
+      "sha256": "69e782d4327c7e712c66e0583f8e91ae88b80ba3003ccfc4497da44f6c9e5e21"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/ES1488.DRV",
+      "size": 43648,
+      "sha256": "0e1a23972971142937fbce8050ecc8fad008af0353fb09542f680b9605a97816"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/ES1488.VXD",
+      "size": 20120,
+      "sha256": "5bdf744428008ce024d3467c10bd07bd87b63601642ef3386dc8f462fdeb04d4"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/ES1688.DRV",
+      "size": 55895,
+      "sha256": "8acd74a13e057d5a674acb47062ef9f2ef23cfa4c6fe50bc65618d911bad7a3b"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/ES1688.VXD",
+      "size": 32390,
+      "sha256": "9114d4b0fc832d946bd6cb779befb3dd8ea261466c75a1d36d72411213746fa5"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/ES1788.DRV",
+      "size": 57175,
+      "sha256": "5ebea967b1c965d64a32390fd9cd9ee50fe933e043ad09a9dd01372bcffb6bf9"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/ES1788.VXD",
+      "size": 32390,
+      "sha256": "df3b4b5f9495cd4ff4427b53ab388dbfab40fe4091e839737af107665b2e1665"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/ES488.DRV",
+      "size": 36736,
+      "sha256": "721d500c3b83f51f63210a02b57ab5d754951675af262046031cb626543bbbe1"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/ES488.VXD",
+      "size": 19603,
+      "sha256": "7109f0805e8a78369a28818dd48b276a527526bfb04d94e69db1721b9027bb62"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/ES688.DRV",
+      "size": 46736,
+      "sha256": "93f715f9abfbf9072c786c8e8b8202ed3ef87c345ca20c5a458ccd299c4e1c22"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/ES688.VXD",
+      "size": 22675,
+      "sha256": "06e6a068833adb7f96eb8817a26478c7b5002ec1019d990706b32a0052cd10e6"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/ESFM.DRV",
+      "size": 20359,
+      "sha256": "38374598898725183799ddb34f7edd3c5a36d8fafcfa75669898aa9876c9c490"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/ESSFM.DRV",
+      "size": 17840,
+      "sha256": "e9285b52c4f9529aa1e56bc11d66494464c01e144c39155e087102ee169be857"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/ESSMPORT.DRV",
+      "size": 9824,
+      "sha256": "31327efdc76317534efbd8a9b4fd467c6e03ef2499579a5c0eabc3a469aba802"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/ESSMPU.DRV",
+      "size": 9911,
+      "sha256": "86fdce00e7a60b07948ce391ec6a88288f16a237a482ac3cee75c60edb41947c"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/F3AUDIO.INF",
+      "size": 6524,
+      "sha256": "bbc344971429b33875c62fd13b6b16d97f30ad6bf89d80499bef7b8284c3b998"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/F3MIDI.DRV",
+      "size": 8839,
+      "sha256": "bdf9c18f70d50d8bac11581f94b09eadb63f3a690e3f5195a1d578f1c452b5d2"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/F3WAVMIX.DRV",
+      "size": 47179,
+      "sha256": "9705336f902d6f6c9480c45e3c65541dd672602bb45ca99154f371050862a7f1"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/MMMIXER.DLL",
+      "size": 5120,
+      "sha256": "8eeaac549813ee4690d567019bac634e4878db08eb89101d43a0e3af68ff0dfa"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/MSDDRAW.INF",
+      "size": 386,
+      "sha256": "6e65280956bdc6b72e2e770acdd503967bc916ec07fcb76a72d5f351612db832"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/MSDSOUND.INF",
+      "size": 313,
+      "sha256": "77662d1e460a573b48d69e2912e5b8dd99962b86969e05022de96ca0f1925aca"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/MSJSTICK.DRV",
+      "size": 7728,
+      "sha256": "88aa5547afec3a4d6465fdea874c91e954722b720208ac294b55c6e33ac41f69"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/MSMPU401.DRV",
+      "size": 8704,
+      "sha256": "00233fcb60feb98dc59eb5da9efa79ac6f1a98a6bd65ec5e2821a64897992dad"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/MSOPL.DRV",
+      "size": 17888,
+      "sha256": "87946a7c15ab3a3ce4cc289e0fc76550cefc58eeb8ec016b451adbd0fb9edbe1"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/MSSBLST.DRV",
+      "size": 40624,
+      "sha256": "1eac572c759e67ae35f424dabc9763e0533e7e1d6c646134655f5ae051400e37"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/MSSBLST.VXD",
+      "size": 21158,
+      "sha256": "19a012154347b3212f628f43e400591c806fe47a1ed28f250e0ee265c9881368"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/MSSNDSYS.DRV",
+      "size": 40603,
+      "sha256": "39122baef54272b5502f197917f174156536468ef25c919232cc630e92879380"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/MSSNDSYS.VXD",
+      "size": 31476,
+      "sha256": "c799a46ddf770389817cbd5b5e7e7e76775a9af3e23fefb85b708d5e352e8d98"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/MVI514MX.DRV",
+      "size": 38320,
+      "sha256": "dcaf7225de2dd20cc8bcfdcb41fd4dade5335c3aa0b5f3201efe5b6fc5b89dcf"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/MVIWAVE.DRV",
+      "size": 19488,
+      "sha256": "e6f1f0e309d56dd2a316b09a2ba89fb180fdde844d97728321ed0c9a91067856"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/MVMIXER.DRV",
+      "size": 59264,
+      "sha256": "f0d52e8e1a1f103c06acd7a81fbbde7a56ca43c78e48bd1efb7e2e51d4371bdd"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/MVPROAUD.DRV",
+      "size": 26112,
+      "sha256": "60c3eba1e9e29c2c5ee972e159edbc047643d3abce70518e8194ca45fecb691b"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/PA3DMXD.DRV",
+      "size": 53104,
+      "sha256": "eb77af0d20dc46329c10406822d171993f4ab6406459143c4fba5155886dd944"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/SB16.VXD",
+      "size": 114245,
+      "sha256": "406c3bb9978cfd11a6414cb4f2ba22836c8acc99f31c3b3d110319ac4ab9d65f"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/SB16AWE.INF",
+      "size": 28337,
+      "sha256": "a9f1501a534214e7ae676735704bda9bef3506bc27402bf622deb4068a83f64e"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/SB16SND.DRV",
+      "size": 75131,
+      "sha256": "cbf34fd172add6601cc002884e08828d80acfec2701e9c2e99a84abfb86f8536"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/SBAWE.VXD",
+      "size": 78962,
+      "sha256": "67741263c75f095f08778f846dbed349a2e6ccf54bd30d42cbbac7506ee01e52"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/SBAWE32.DRV",
+      "size": 31499,
+      "sha256": "113af1f268393189d3090dfe078568732a51fd247be9b0feb2f264ff121a2cff"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/SBFM.DRV",
+      "size": 4160,
+      "sha256": "2c18d7d79ca03d6087f3028e0537ce173f662838c8c2e25d4fcc08a552840ab1"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/VMVID.VXD",
+      "size": 18590,
+      "sha256": "efc557faefcf2088f3904706c3be661beca40d8efebfab51bc47037e67224083"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/VPASD.VXD",
+      "size": 24166,
+      "sha256": "b1b5453c569bea846cc911964284b0690c74063b3bba7c511f4e1a31f7355e42"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/JPN/WAVE.INF",
+      "size": 58263,
+      "sha256": "68468af81ebbdcce13ba31d98d1ea1fb63d7e7509a26910fc839c407f02d3d94"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACCMDD16.DLL",
+      "size": 3856,
+      "sha256": "c6f515bbfa81c4a5235d686f5c4355f16fdeff956a9d62cf5f3a42cfa8bd036b"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACCMDD32.DLL",
+      "size": 8192,
+      "sha256": "84c9875d8a15c9bfbb0d57cf252d1f2a66ac4591de82e073c4c119fb2edef9f3"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACCMXX.DRV",
+      "size": 85760,
+      "sha256": "f71e7187fca41214a6cfacb53fa3910c839ab186a6c04007fd70b0e1f8fa860d"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACCMXXAB.DRV",
+      "size": 85760,
+      "sha256": "f71e7187fca41214a6cfacb53fa3910c839ab186a6c04007fd70b0e1f8fa860d"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL.DLL",
+      "size": 23040,
+      "sha256": "a5ecd6a012931e679893996da9ea1f44a201ceef99867a117823d1c720b47c93"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL.DRV",
+      "size": 70304,
+      "sha256": "e224e0f8c50494afca186178846f10ea21ebfe4627271cf3bedfa0456863261d"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL.VXD",
+      "size": 16902,
+      "sha256": "3535996adf8f917637ddeecb62450e45a21c3274b150c150daf20f90fe0d2458"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL5446.DAT",
+      "size": 7088,
+      "sha256": "3b72ac5d1378a302db0cd4cc99c928f4263c5289205d36846cf11775e28b2afd"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL5446.DLL",
+      "size": 40960,
+      "sha256": "d6909c6c18dfc6b2526c2bb3a0327092107dff679568f7c723c28b7824ea76a3"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL5446.DRV",
+      "size": 97632,
+      "sha256": "1acc8b13652e7557e051da72f5d5d51f4fe64174679f1bcfb74374a932455f80"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL5446.VXD",
+      "size": 16578,
+      "sha256": "8d8bba2d8322e835663d0e751afbc3ce821c0d5e4e0e1c8ca3e04708b7d7ac1b"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL7543.DLL",
+      "size": 23040,
+      "sha256": "f1ce9e79962984286a2245a5e8115247db3290e5c2fe66cd210c65deb79d903d"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL7543.DRV",
+      "size": 69712,
+      "sha256": "c9114a03aaaf91bc57c19dd25e5e2e0e0618cc581736d8ab8738f938330fff08"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL7543.VXD",
+      "size": 15510,
+      "sha256": "8b6a3f07bb727f32f0e0c4c596f90ece204d4ab2685a5874f950d6accc3106b3"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL7548.DAT",
+      "size": 57824,
+      "sha256": "f1c1e20b99a22f761ebb85324fe5f9faf52c5cbac271eb579d6dc123d7af6f8f"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL7548.DLL",
+      "size": 24576,
+      "sha256": "6622396dc906536ab39d1f9caac87d6aa6ae0ba6a34c49ad295206e728ffce7f"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL7548.DRV",
+      "size": 76320,
+      "sha256": "bd3928659e32cf961933c4cdaa497aff4faf0e3340b4bf6b969a17752ee473d7"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL7548.VXD",
+      "size": 21031,
+      "sha256": "8a421b4b68936592ac07ee8ad4dbf8e265cd6b1e1ad4711ec293ad4abb5f1673"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL7555.DAT",
+      "size": 14892,
+      "sha256": "2db58b937f532e719803e2c27b54c49bd7e5c43b0a5ae0e87f5dce85f7d7a20a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL7555.DLL",
+      "size": 28160,
+      "sha256": "26270593e15f8bf497a3af2bd5613f1891c8590327fc11ad794dcbd989af4df8"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL7555.DRV",
+      "size": 80880,
+      "sha256": "dcbc966c38e1231bec3320a70246e2e53a62107b522f8867b4ae55bd177cf3ad"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACL7555.VXD",
+      "size": 11889,
+      "sha256": "fe36f1cac45c7e15367ecd07fa288483c7d947bbc4772531a4c8f466ab1fb9a3"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACLB.DLL",
+      "size": 23040,
+      "sha256": "e0e1ccd5f83c750f1dd5503e87d032b88d85106fecfa0efdb99bf0873f2579ff"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACLB.DRV",
+      "size": 70096,
+      "sha256": "42bdeaf9c91789c3af024e6dfaf2568a4894b80c4e2651ed6d4ef901de7f36fd"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACLB.VXD",
+      "size": 16912,
+      "sha256": "3c22ddc2b2794c7af0e5b86eda03800d24b6dd8011a4b1ae1e670a32fa00e515"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACLMM.DLL",
+      "size": 38912,
+      "sha256": "86e60e2cb65b022905908b227df5d78361d8517448264b6db81567f2ad9716d3"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACLMM.DRV",
+      "size": 75120,
+      "sha256": "86337817cb5234cb9e0b7b41900e60593f6a4510895d0c841a2f8b75bfb43679"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ACLMM.VXD",
+      "size": 16936,
+      "sha256": "e95c87b873f1a2c1ae7fb56a843a446fb4d1ee870ae37e9fd9653d88a036a010"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/AMTX3D32.DLL",
+      "size": 228864,
+      "sha256": "df54147ea98ffc52071bd3944bf1d286f56520e3c749b00b19e5c7d4ee8ba268"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/AMTX95.DRV",
+      "size": 74704,
+      "sha256": "48b70707c3e729774d4c4d82ad2271d80338a8fedf721792db1f04fd47463b0a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/AMTXDD.DRV",
+      "size": 18000,
+      "sha256": "879ceceff34a2c1ff2ca224f66e58c90c55db7b9da49af09bef426d4b6634379"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/AMTXHW95.DLL",
+      "size": 57808,
+      "sha256": "41086a5f3cf5a66c3249fe5d18d85a31a7416e5ea0d149baa2e1e50393249761"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/AMTXMD95.DLL",
+      "size": 10784,
+      "sha256": "b87b62e9779960adbe50eabdac530d185441129153fea7e6d15bf732afbcc915"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/AMTXV95.VXD",
+      "size": 26703,
+      "sha256": "b2108aec28b832e2255c1eb9bf06977d87c0c34474a660652a804345c24317f8"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/AMTXVDD.VXD",
+      "size": 7926,
+      "sha256": "2626b29fcb1affb7698ed77ae765cff9180cdb4eaedf9119b6f476bc6690bd79"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ASTM3D32.DLL",
+      "size": 55808,
+      "sha256": "469b383e0f61bf2dec63133a8958593a1471e8d3f30c28ed7bae705f6a8af804"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ASTMINIT.DLL",
+      "size": 54512,
+      "sha256": "8f00c509ade3c5f36280993c5678c9765fe2b1b0ba9b7c3c9470617ace2ba1ae"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ASTMXX.DRV",
+      "size": 91360,
+      "sha256": "b131aab09640b57ed2963c78efda6f2b378378a0c826852628d0255687bb72a3"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ATLS.DLL",
+      "size": 93344,
+      "sha256": "d54e5e47ae79deafef1816044b25ab7659d599dd10a79847e4ed0c41db7cda54"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ATLSDD.DRV",
+      "size": 10416,
+      "sha256": "c82e31fa0485c10fec107af90bb41f1cbcd1193a71f48324c2dcede7c56a7697"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ATLSDD16.DLL",
+      "size": 3856,
+      "sha256": "6bf6735a0219d88ea3e1550e5d55ced026622176f7f7ea9706bd41e80ff18858"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ATLSDD32.DLL",
+      "size": 13312,
+      "sha256": "c2fdf688ffca9359bbaec375245bbbc5ee254022e4e3236603febb98f518fb9e"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ATLSXX.DRV",
+      "size": 90992,
+      "sha256": "56985d233a65d6906ef4c2d875a4020005387b94570feb1c9723ea7bec306c39"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/AXGIDD32.DLL",
+      "size": 38400,
+      "sha256": "f3659f1370daed2c9445afce81c627bd6c3a199d6cfb0c2f1189167139d5334a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/AXGIXX.DRV",
+      "size": 72784,
+      "sha256": "6e0a14f7050c27e7f99a443931341169aefdb1c1b2710dce37893cbce75f7644"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/CY9382.DLL",
+      "size": 8112,
+      "sha256": "69ba4676559a43cecf79ddad95ff301bcc9c41343968ccd0acb5e012af2b444d"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/CY9385.DLL",
+      "size": 15600,
+      "sha256": "be5fda577b8f96f5ac387036f465b430b0d311102c62887d161b84491d90e432"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/CY9385X.DLL",
+      "size": 15824,
+      "sha256": "d1f8b80cd0b2195dcd74c0a7ec21dead4eafdc9c1a788689e5c24807e899a242"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/DRIVERS.DDB",
+      "size": 1811,
+      "sha256": "b02d4deb5d8f6ad98edbd7f632d2e4d843974374f4e46ee3d469f86ed976a25c"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/DXNAGI.INF",
+      "size": 3112,
+      "sha256": "e7b3f4d9a28ac220fca24e53f3fbc9ab50c272d3ec61586be43b65852e0ac961"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/DXNCIR.INF",
+      "size": 18412,
+      "sha256": "43e08d9ce3298e7aa617828239b34d15ef6a37d4ad22559e3456dc631e769a55"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/DXNMGA.INF",
+      "size": 7299,
+      "sha256": "eb312569b6329be1ada5443c0ae192cd23a87ac3f6a902001c434ae2f5e7518a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/DXNS3.INF",
+      "size": 8388,
+      "sha256": "3b0e72d3ee6883899c3352f35f1c00f946c9997c7da3833edead42a354e27b8c"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/DXNXGI.INF",
+      "size": 4286,
+      "sha256": "886389a7edf4b9551251f1a9bf291ab39b6bdea7cc6fcdc20a28575964980f56"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/IS5446.DLL",
+      "size": 3568,
+      "sha256": "17f5a553accb13b5646ff31af2170fecbc36017e0b3c3a961864cd45026f5687"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/IS7548.DLL",
+      "size": 3568,
+      "sha256": "82b97691c0b65c01e3642d126346c27d01e1825458df4fe7e6d9e37cd131f084"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/IS7555.DLL",
+      "size": 3568,
+      "sha256": "334f5d36026689ec6fc1fdb38aa88322eb34d7618825f13ef9b3711049545688"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/IS9320.DLL",
+      "size": 3600,
+      "sha256": "b150fde378abb27d09ca6a546a9488bb9bcce6f809d2db364aa2e598891e7232"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ISTRI.DLL",
+      "size": 3648,
+      "sha256": "1f89a4b711f2b7d41c96c6afacb00ba8983eb23e2cea3d60da980efdee842c52"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/LICENSE.TXT",
+      "size": 1315,
+      "sha256": "e76173bcf900501328a990f5ec03ee55a2e5ab98d23b44512c5335c669d298a0"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/MIDI118.DRV",
+      "size": 9280,
+      "sha256": "03cb53b4e371dc0fc43528e54c7cf1d99225b4b038926e96ceffc03a293b7bfb"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/MSANALOG.118",
+      "size": 12089,
+      "sha256": "c9d83a128540453c408e2598f3b77a59fe9355402fe2dbbb459fba1b27c0cc96"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/MSANALOG.NEW",
+      "size": 12089,
+      "sha256": "c924653b7b5d01694e050879bcb342887e6251257bb8775f0241c5b3a34023f6"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/MSDDRAW.INF",
+      "size": 386,
+      "sha256": "6e65280956bdc6b72e2e770acdd503967bc916ec07fcb76a72d5f351612db832"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/MSDSOUND.INF",
+      "size": 315,
+      "sha256": "b6b06aead2d8584f40fc007a6dd7b05d623f18e0ba8d59028f9faf704ff9eebe"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/MXCB118.DRV",
+      "size": 20416,
+      "sha256": "7067c102722ac1498e58dd6b90c7b5416f6ce6b552dfce66210386fb976624cf"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/NEC73PCM.DRV",
+      "size": 61056,
+      "sha256": "566e89eed81fd42b73a5f2d39cabea084cb6e332153344fb50742af6c808c225"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/NECCS118.DRV",
+      "size": 47840,
+      "sha256": "d7be2350ea7344f986ab5d325dc4ac3c89cb15bd1225a7d81d347b8b4f09b670"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/NECCSPCM.DRV",
+      "size": 48576,
+      "sha256": "3341fc5d0335282b37f4ad224753cfda24730fa6529270795c6b85c22038c4ac"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/NECJSTK.DRV",
+      "size": 7776,
+      "sha256": "34b1ba4b96339525d007d989c809b54ae00ce4cb5cea2d28a04c5485c1c53b3e"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/NECMIDI.DRV",
+      "size": 9280,
+      "sha256": "c2531c157137ef3b99ca003d7cd2e241780384ca008a9af55af3b5abc7f1fc67"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/NECMIX2.DRV",
+      "size": 20864,
+      "sha256": "d23e0b61d75b7d73758c1b1f8c9d02e8b2142528e4660ac1b2bc5230b9dc4a7f"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/NECOPL.DRV",
+      "size": 20368,
+      "sha256": "4cd5f92275015de501adc570b55946c90f7daac071544434e175f74f218b22f8"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/NECOPN.DRV",
+      "size": 30096,
+      "sha256": "cae5234a9ca88ac51495a065e8b85e2a7e7a11d98d213b95fa056e10b542dae8"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/NECPCM.DRV",
+      "size": 47840,
+      "sha256": "2fdf48c390b8afe5743b66af70ccae8fd9fc884ff649af47d6abfede52b453cf"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/OLCB118.DRV",
+      "size": 18624,
+      "sha256": "7f84ab5cddd149ebde896d30579c95be9726c7346e2849673cec843cc8af2641"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/ONCB118.DRV",
+      "size": 30960,
+      "sha256": "87e627457638eab057ac412fd1cb2249cf78c7074ff203951b38e88d08baf8c8"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/OPL118.DRV",
+      "size": 18624,
+      "sha256": "7a821b638c2c9fa73b05a46c41370d2e2b4579f59bc59731692050265c9e3df3"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/OPL3SA.DRV",
+      "size": 91264,
+      "sha256": "498fdb5074ce1b4a06e910d1dc4933cb80cfd63037d26a83d9b7f63be9b0b27c"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/PEGCV8.DRV",
+      "size": 7824,
+      "sha256": "c2d0c4956c68ae6d50564965821b33a6aac6f4e7a49ed4652f2f00d97f790750"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/PV9685.DLL",
+      "size": 9936,
+      "sha256": "2c42c27fcfeda64ff96497933198b0a30f81677fadf34eff7f9fb0dde238d80c"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/PV9685W.DLL",
+      "size": 12560,
+      "sha256": "fe107e53c3acb93904696d4d4946b38fb8bcfe8456a3498fee621d3f5be79279"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/TR968X.DLL",
+      "size": 3184,
+      "sha256": "0ea89b3f893aa506d8d6126eb3f954aa7b895d004d74cae24d31ab8a3d6514fb"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/TRIDENTN.DRV",
+      "size": 48640,
+      "sha256": "403aa90b7cd5f23864f32ad75cf0fc75080ab8a2b8db4ea3ac5f0ffc4001a613"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VACCXX.VXD",
+      "size": 30137,
+      "sha256": "2be47bba32b02c5748c1da30bda63d3c6e519d34dc815358abb12fa4137c1003"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VACCXXAB.VXD",
+      "size": 30149,
+      "sha256": "e107491788fd0fab8e119e4b50ca00c18d930d5e2cb9cccbebcf54f51d741bf4"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VAIC5446.DLL",
+      "size": 25088,
+      "sha256": "ad8d23fdf3389fd08dd3fffe57abfd2f99f7a8586347b6a2e34e06c299c5ccb7"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VAICENG.DRV",
+      "size": 14336,
+      "sha256": "49091792151323f265cd8ef3b7035ab1385258c93e96264c764962719786ef64"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VASTMXX.VXD",
+      "size": 31072,
+      "sha256": "0eda3e038f55fca44e84eb1dc9c349fbf60e4f2073017a6e7b78cd200ce6ee57"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VATLSXX.VXD",
+      "size": 21936,
+      "sha256": "aae118e4f6be1f554af5d53ca66588194945dd8425589c961bcda3e9652552f8"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VAXGI.VXD",
+      "size": 55641,
+      "sha256": "b78fec014b09b03d44aacc70cb75c0668f19980d39e9968a5bfc36b5a81a8c7f"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VFLATD.VXD",
+      "size": 7784,
+      "sha256": "2c01607565740db7be7a15403c873947478b707ed6c393728594cba6a47170f9"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VJOYD.118",
+      "size": 35428,
+      "sha256": "e13982094833d919238ed1e7e83a813730ca9154129438a571d8de91a9a5dbae"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VJOYD.NEW",
+      "size": 35428,
+      "sha256": "cdaf6ab2eec6b75fc0dc35ac765918080e2d77f41bdf5800230a24d77d72b0fa"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VMIDI118.VXD",
+      "size": 18556,
+      "sha256": "2ff2a14c165d5677ad29e6b6f381a176e262a1e997ada5b642699ed335d10756"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VN73PCMD.VXD",
+      "size": 22177,
+      "sha256": "0cb817e5725e40134428928f932375b00580319562d56aac5e2f2075a0f4154a"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VNCS118D.VXD",
+      "size": 25313,
+      "sha256": "d966958b9d4fe6bb04ea48c189a14240c7433fb7eab9c3113a6f5d60077e0507"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VNCSPCMD.VXD",
+      "size": 25313,
+      "sha256": "9cfa52a1489b8a02271fb98183fb6a3d6e813e5bfba552d244b4bebf1290c5fc"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VNECMIDI.VXD",
+      "size": 17563,
+      "sha256": "a0fbcabd9383dcdf5e705bdc72c7a74dce065de0900a332da93d0cdaed8a97c3"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VNECMIX2.VXD",
+      "size": 27156,
+      "sha256": "0322574e8dc7d44757b464179a490b98dd946a2a133446cf01f42863fc9d4af0"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VNECMIXD.VXD",
+      "size": 27130,
+      "sha256": "1e1a12b90c5d413617602cab724b15eaa3be7c3c12ab38fe9ceee1516ed58a24"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VNECOPL.VXD",
+      "size": 22154,
+      "sha256": "1a4a22ef53ccb5ad97186f665e16c52ae38c5e9aadfe195ad91a63da1f9ac6e2"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VNECPCM.VXD",
+      "size": 25296,
+      "sha256": "aa1456f12909c3c92e17f75783ac4e553700b3fb33ee5e3fc458689e0292bd05"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VNOPND.VXD",
+      "size": 16045,
+      "sha256": "1af0da409f3fed8c56c42ab251e6fa01e49cdab7aee3fb0c8f0d8c5ef9b258cb"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VOLCB118.VXD",
+      "size": 16506,
+      "sha256": "0989322d87481db65a0206fdd93a60441d9cd5fb0b8bef25b5fb24e8bbdcf608"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VONCB118.VXD",
+      "size": 18566,
+      "sha256": "c4f6d539497b91ee1b14f223b04f2ad35bf0b8953810906fc0069b8867901ff3"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VOPL118.VXD",
+      "size": 16509,
+      "sha256": "8c48fd527f038f551ac96c6589e4dbe0c638ac6ed753efc9ba6b9f7c127e2963"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VOPL3SA.VXD",
+      "size": 47744,
+      "sha256": "59447e4e23872f07d845379de8511966690b2b6c7ad66c62772a3c3f0bb8ce24"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VPCB118.VXD",
+      "size": 25808,
+      "sha256": "c51d69dda9c8207e5eb51a6d0b6fdb8b21786034450316fe216456e298cecfce"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/VTRIN.VXD",
+      "size": 12083,
+      "sha256": "084ad410b3132d42960fb7461fabc540886490508d930dc006169bf631f21254"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/WAVE.INF",
+      "size": 52514,
+      "sha256": "b122460fc520081e71cd97a5f173a063896044f0b9eb604293232b475eb8f271"
+    },
+    {
+      "path": "DIRECTX/DRIVERS/NEC/XGIINIT.DLL",
+      "size": 8176,
+      "sha256": "f1003ddec4f22fa240753eb1f879166f86897350ec443cf0cce5f3214c24402c"
+    },
+    {
+      "path": "DIRECTX/DSETUP.DLL",
+      "size": 135680,
+      "sha256": "5112c736fa664cfd658c465fad781fe7ffd2753470cbcf7019b5a6ab08c4800f"
+    },
+    {
+      "path": "DIRECTX/DSETUP.INF",
+      "size": 1124,
+      "sha256": "2d580b4c919a47cd4b082a7257dbae72fd98beee58f374116a84004563754cc5"
+    },
+    {
+      "path": "DIRECTX/DSETUP16.DLL",
+      "size": 64512,
+      "sha256": "3f0583ae9b6b7598e76062c95d54d97265848ef383307f4f2da40872d83d7b28"
+    },
+    {
+      "path": "DIRECTX/DSETUP32.DLL",
+      "size": 57344,
+      "sha256": "da8e37348fb029203ba804658b118720b19a7815ec96d101de865ecee25a0fd3"
+    },
+    {
+      "path": "DIRECTX/DSOUND.DLL",
+      "size": 134928,
+      "sha256": "1668eb7c6a527d61d7010263fba3d9eb104b8605c84472424f6668edcd4c80d6"
+    },
+    {
+      "path": "DIRECTX/DSOUND.INF",
+      "size": 815,
+      "sha256": "81fd5c9031a059ce90165d7aaa12c439ffaeb677456d3ae64b3763c60ee7061d"
+    },
+    {
+      "path": "DIRECTX/DSOUND.VXD",
+      "size": 64443,
+      "sha256": "99ebd8991fa4a446bc5056c2bd9e5bc2c52ee5ec9be1681107ea230e4a6c38f9"
+    },
+    {
+      "path": "DIRECTX/DX6MIGR.INF",
+      "size": 10301,
+      "sha256": "e490b21a88875d96c8598b3349c0ae603f98b0cf92af9874c376d4a689c3f1ba"
+    },
+    {
+      "path": "DIRECTX/DXAPI.SYS",
+      "size": 2384,
+      "sha256": "a05ff1195d8a10ee728675f292fbb038390945291f65ae58b6f2640b11e7b6b7"
+    },
+    {
+      "path": "DIRECTX/DXDIABRZ.CNT",
+      "size": 621,
+      "sha256": "743e9396ee4315c9f9d2a957d57279934e8045d19bbd8bfac2838ced3365e983"
+    },
+    {
+      "path": "DIRECTX/DXDIABRZ.HLP",
+      "size": 16347,
+      "sha256": "6d29f2512a1a8e3cf2410d63384c7a355aa1313e701c3c8815feaee7c22f321d"
+    },
+    {
+      "path": "DIRECTX/DXDIACHS.CNT",
+      "size": 480,
+      "sha256": "62b8b62b9749be3fff717de49728a602b254f7116d1b22f4d33a781f40b37d28"
+    },
+    {
+      "path": "DIRECTX/DXDIACHS.HLP",
+      "size": 16156,
+      "sha256": "5ecf2e11b24aa8f655e3027c1bdb1a6651739bb23c9bb986141cebb05fd2260b"
+    },
+    {
+      "path": "DIRECTX/DXDIACHT.CNT",
+      "size": 432,
+      "sha256": "f1726dff3280d3447fd9a712ae6b967a655852d4203c169edda18eae97543649"
+    },
+    {
+      "path": "DIRECTX/DXDIACHT.HLP",
+      "size": 15355,
+      "sha256": "cebf67b786c49d57d834a31d8cf07045a38b0c3cab08067a2107487d822669b9"
+    },
+    {
+      "path": "DIRECTX/DXDIACZE.CNT",
+      "size": 680,
+      "sha256": "607d9e9e317b0c2dfdeb66f6bdeac14c692d5fdd46e40f09ef9fd26fc8070880"
+    },
+    {
+      "path": "DIRECTX/DXDIACZE.HLP",
+      "size": 18285,
+      "sha256": "c810d520b354cd366c142c452d91a3187c7117becef61a9f830838b85eda9243"
+    },
+    {
+      "path": "DIRECTX/DXDIADUT.CNT",
+      "size": 587,
+      "sha256": "f419ecff4c7c52484680db4e757c8c1e96096e321832b682d5dafb660db59157"
+    },
+    {
+      "path": "DIRECTX/DXDIADUT.HLP",
+      "size": 16403,
+      "sha256": "37dfab2f51fa41fb18a410641d8e8d506faedb565977d3f5057e993a4bc78f64"
+    },
+    {
+      "path": "DIRECTX/DXDIAFRN.CNT",
+      "size": 579,
+      "sha256": "c892f6cb5ee71c29476f52a63ac1b47cab658d925b6bfbf0c25d0cc7f1864dde"
+    },
+    {
+      "path": "DIRECTX/DXDIAFRN.HLP",
+      "size": 17804,
+      "sha256": "7863d1fd034fbfe4f3ac46dc97dcc8cb275f016e7e07d3388a0a40108502c915"
+    },
+    {
+      "path": "DIRECTX/DXDIAG.CNT",
+      "size": 511,
+      "sha256": "b7ed2b3173875812e06ae5cfbab937045f79711638f11f6738383f214a72519d"
+    },
+    {
+      "path": "DIRECTX/DXDIAG.EXE",
+      "size": 1253648,
+      "sha256": "c480edd0035643afe8c5411af1afd9528d9b49149228ada94ca7dc3839a7cfe6"
+    },
+    {
+      "path": "DIRECTX/DXDIAG.HLP",
+      "size": 16032,
+      "sha256": "5de83c048c1d84858e44ac078ff6f0bd0bd9051411748e245b204fd6f55116e4"
+    },
+    {
+      "path": "DIRECTX/DXDIAGER.CNT",
+      "size": 612,
+      "sha256": "419d69b3f2556fe968b4d73e3e3d33aeb353de42a539c62d3cf6bce3e0672685"
+    },
+    {
+      "path": "DIRECTX/DXDIAGER.HLP",
+      "size": 17853,
+      "sha256": "259c1ebba708920de291b28ae2b484f62905212afbe245e11d7bd7bb23662589"
+    },
+    {
+      "path": "DIRECTX/DXDIAITN.CNT",
+      "size": 635,
+      "sha256": "dad72a0aad0a211238f5a0f5d0667587f2bc8c2d982bfb7e9014c1771626be68"
+    },
+    {
+      "path": "DIRECTX/DXDIAITN.HLP",
+      "size": 18135,
+      "sha256": "0c02f7e4a850f9234e8a3407470ffab6cbb4a47682780d6d0cf32f610d0ed305"
+    },
+    {
+      "path": "DIRECTX/DXDIAJPN.CNT",
+      "size": 560,
+      "sha256": "c48776e3216512ab0dcfc70f5847f50aa9b35313fffd80ecb190cc0b0fc566f2"
+    },
+    {
+      "path": "DIRECTX/DXDIAJPN.HLP",
+      "size": 17377,
+      "sha256": "49a34cb8fa85f9920a7b3ab23b30364baa08d48e4c2690259f9c1cf9cbc5cdfa"
+    },
+    {
+      "path": "DIRECTX/DXDIAKOR.CNT",
+      "size": 501,
+      "sha256": "3b0cfac98b3b7ff7a6dc6f53bf903cba8252b308e52dee13979ff93c3e740963"
+    },
+    {
+      "path": "DIRECTX/DXDIAKOR.HLP",
+      "size": 17447,
+      "sha256": "702af091a359a3d71fc67cc81b4281d00ec0329c0a089a8ac3fbe6d7d762bfc0"
+    },
+    {
+      "path": "DIRECTX/DXDIAPOL.CNT",
+      "size": 638,
+      "sha256": "4e438b8aca2012d9680f05a26f76ecf1daf439b4726eb3f40e545f4737e44834"
+    },
+    {
+      "path": "DIRECTX/DXDIAPOL.HLP",
+      "size": 18563,
+      "sha256": "6c79867383aef06754c4cf8a123146710f4ff8b09a0dbae16ee78fbfdcd711dc"
+    },
+    {
+      "path": "DIRECTX/DXDIARUS.CNT",
+      "size": 629,
+      "sha256": "bfa508445181a8d978b019fef6a861e24bd829fdf0467720ff2673628bbfe739"
+    },
+    {
+      "path": "DIRECTX/DXDIARUS.HLP",
+      "size": 18274,
+      "sha256": "c60f53e589c2dd5adf2d38e038b5bf1bc06bf2b2b351cdc54fbedf015f14be90"
+    },
+    {
+      "path": "DIRECTX/DXDIASPA.CNT",
+      "size": 670,
+      "sha256": "d650e0aa8691186a0723c69fa6d8130c4362c049b6afbb7035ced554016b61ad"
+    },
+    {
+      "path": "DIRECTX/DXDIASPA.HLP",
+      "size": 17415,
+      "sha256": "82bd662b37408b3436a8999cf3409c85154b061dc9230e93b9aa86ac07955273"
+    },
+    {
+      "path": "DIRECTX/DXDIASWE.CNT",
+      "size": 605,
+      "sha256": "aecb9612d0a7e5e2cec53b64db79f26facc6500d2f73f14ef8ad499feb31d06e"
+    },
+    {
+      "path": "DIRECTX/DXDIASWE.HLP",
+      "size": 17411,
+      "sha256": "b55ee5afd24f8075b061501dfafb9a612a069be6d81c308280ac33ad46925a64"
+    },
+    {
+      "path": "DIRECTX/DXMIGR.DLL",
+      "size": 5440,
+      "sha256": "f9ac632ef3b3f68efe5b616ca554350b9322433d6fa76759a4631b4bbb29d3a8"
+    },
+    {
+      "path": "DIRECTX/DXSETUP.EXE",
+      "size": 96768,
+      "sha256": "61dd3bd03b55c78a46aa90ef5890df0a2ce4b64ffefe9d342abc3c314eaa682b"
+    },
+    {
+      "path": "DIRECTX/DXVER.INF",
+      "size": 208,
+      "sha256": "94821d09cb8a9b409c41abb0eff733015fb48a7839b08ad912a8f30af605a1a9"
+    },
+    {
+      "path": "DIRECTX/GCDEF.DLL",
+      "size": 564224,
+      "sha256": "e4dd917fc54c334b0e336d13a9ae581c8c566fbd6adaf18c230da17dcc49179f"
+    },
+    {
+      "path": "DIRECTX/GCHAND.DLL",
+      "size": 80384,
+      "sha256": "4e6ee82c9c6d7d7e0be4ab6b3929f780e446b005f260c64fd6aa94188802964b"
+    },
+    {
+      "path": "DIRECTX/GM16.DLS",
+      "size": 3440660,
+      "sha256": "3229b09b9d7d9f3f4793b0d9b34fe6abc75cfa4a2503c0c90f43ff651ba7f2c0"
+    },
+    {
+      "path": "DIRECTX/GMREADME.TXT",
+      "size": 576,
+      "sha256": "ca6ce6a87482434d985f1b375a1cc2c3ec95329a96bef508b4d9d1b8fa906d0d"
+    },
+    {
+      "path": "DIRECTX/JOY.CPL",
+      "size": 229888,
+      "sha256": "68bc171322bc7b9cc2a4b4b1c6aad4134b52edf7e2fb9ef8ec032d6e8c7e13e0"
+    },
+    {
+      "path": "DIRECTX/LICENSE.TXT",
+      "size": 1315,
+      "sha256": "e76173bcf900501328a990f5ec03ee55a2e5ab98d23b44512c5335c669d298a0"
+    },
+    {
+      "path": "DIRECTX/MSANALOG.VXD",
+      "size": 12101,
+      "sha256": "d5481789f15f29f8b95895a031d17f8897617d2eb2a6ec1119e76102f508f495"
+    },
+    {
+      "path": "DIRECTX/MSVCRT.DLL",
+      "size": 271632,
+      "sha256": "e11e3ede579dddca1f8b7507d51f4ec13bcb419b1ab9b6e993fb7acfe5200553"
+    },
+    {
+      "path": "DIRECTX/MTRR.INF",
+      "size": 216,
+      "sha256": "0fe3f1022903586beb1a43fb9c4d4527b7de1661c1ec4d20f82309207e848632"
+    },
+    {
+      "path": "DIRECTX/MTRR.VXD",
+      "size": 12009,
+      "sha256": "05f60a5d3f71b7befa3186ed2d6c5f4fc3088efd778e8321570922c104977ff8"
+    },
+    {
+      "path": "DIRECTX/REGSVR32.EXE",
+      "size": 30720,
+      "sha256": "ea8bb5cb31357ee2866e0fce651a29694cb286be9b5e2f96508a92b5f4b3dfeb"
+    },
+    {
+      "path": "DIRECTX/VJOYD.VXD",
+      "size": 30320,
+      "sha256": "4d00959d7763a8786643e2005d7b95b5a86b09cbc94d86eda6db36a7a001347c"
+    },
+    {
+      "path": "DIRECTX/VMCPD.NEC",
+      "size": 18602,
+      "sha256": "4a4d16d9ec4205e9a427d4c834ad18755f6129d9f5ed8cdb293642f78fe1298c"
+    },
+    {
+      "path": "DIRECTX/VMCPD.X86",
+      "size": 18602,
+      "sha256": "42c3e21497fa0750807abcaf6dc5ba293a5997f2529f4c2110778159e29e3541"
+    },
+    {
+      "path": "GAMEDATA/BIN/BINKW32.DLL",
+      "size": 172032,
+      "sha256": "9490228554ed098a9629d2931c687ea826587b0fb406ebe6f7e0f42710f1d4da"
+    },
+    {
+      "path": "GAMEDATA/BIN/FIX3DFNT.EXE",
+      "size": 24576,
+      "sha256": "2968563eb168a6acbc50d84d40b3666c668fb616d0385b46bba27b555781262c"
+    },
+    {
+      "path": "GAMEDATA/BIN/IMUSE.DLL",
+      "size": 130048,
+      "sha256": "04141c9d31daccca1a81617405df10e8a76b80eb3f7e24b71101355bbb362b61"
+    },
+    {
+      "path": "GAMEDATA/BIN/MSS16.DLL",
+      "size": 279552,
+      "sha256": "c2035aecab8344844751eac281ad55ee3e51195d3b7f811b8b51cf5e93372392"
+    },
+    {
+      "path": "GAMEDATA/BIN/MSS32.DLL",
+      "size": 331776,
+      "sha256": "6a128953250b3d142245a9ca6facabf308666703c1f9c8c5b6ac95acce95403d"
+    },
+    {
+      "path": "GAMEDATA/BIN/MSSA3D.M3D",
+      "size": 49152,
+      "sha256": "19720fee35ee5512c1937091156864a440757856c157788eae0e659b7f2faa3e"
+    },
+    {
+      "path": "GAMEDATA/BIN/MSSB16.TSK",
+      "size": 4640,
+      "sha256": "9e610c299313f5a95d31e779b0b846f7006758ae416a27a62fa2e2fb13884b7e"
+    },
+    {
+      "path": "GAMEDATA/BIN/MSSDOLBY.M3D",
+      "size": 61440,
+      "sha256": "264162e8ffc04424b1292847f4c4188d842d6b7b1b91d50f7fe1fa2cfe4e7d94"
+    },
+    {
+      "path": "GAMEDATA/BIN/MSSDS3DH.M3D",
+      "size": 49152,
+      "sha256": "d8bcafa85d3e2737929d3d967d009ff3b00767ff3c54e445c2d8f6e8a707047b"
+    },
+    {
+      "path": "GAMEDATA/BIN/MSSEAX.M3D",
+      "size": 49152,
+      "sha256": "2f4784712ccdd1ea252a15e2799c2682a965976e85a7d0bcdf9a7568892dda45"
+    },
+    {
+      "path": "GAMEDATA/BIN/MSSFAST.M3D",
+      "size": 57344,
+      "sha256": "5c3f1d0b29619e7ab87e0be7085b4e19005031051add385b180c562b55eb4fdd"
+    },
+    {
+      "path": "GAMEDATA/BIN/SS0.BIK",
+      "size": 651692,
+      "sha256": "54308301d3a70db87792fa6f217ff0dd862a752eb1c61c7e18a00178f4e16ed8"
+    },
+    {
+      "path": "GAMEDATA/BIN/SS1.BIK",
+      "size": 2498428,
+      "sha256": "a22cbd854e9a1d5e7a5a780ebc7aaf3fe72c2ccb3537d3b5fe8efb280156463e"
+    },
+    {
+      "path": "GAMEDATA/BIN/SS2.BIK",
+      "size": 995692,
+      "sha256": "b665e57036053728faf7ed6a8bb3e2aeed82c20b6f42dcaafa63dba5d363b344"
+    },
+    {
+      "path": "GAMEDATA/BIN/SS3.BIK",
+      "size": 733592,
+      "sha256": "00be50e7035a504593d6d7d840dd48ef10b12389b13a8654868977ee8164989c"
+    },
+    {
+      "path": "GAMEDATA/BIN/WMAIN.EXE",
+      "size": 833024,
+      "sha256": "7d60aa79e7d84839b8f1ec9c368437c272eb3ddd9ae666db1b86d164cada5089"
+    },
+    {
+      "path": "GAMEDATA/ETC/THE PHANTOM MENACE.LNK",
+      "size": 379,
+      "sha256": "6e49478db21d298292436433ec3dfb2c54cb52a24ddd1fe901881ff912a9c611"
+    },
+    {
+      "path": "GAMEDATA/GOBS/BIG.Z",
+      "size": 81076397,
+      "sha256": "28cffd5e31deba01edd7e904254adbefd7e5397417924159b25c571c4ac97211"
+    },
+    {
+      "path": "GAMEDATA/GOBS/LOCALIZE.LAB",
+      "size": 1553223,
+      "sha256": "afe47d7f40429b44ff634f122909c77cde4718e9a5a48b195b5f5378f9b7919d"
+    },
+    {
+      "path": "GAMEDATA/GOBS/VOICE.LAB",
+      "size": 114199347,
+      "sha256": "7441e825c9b1d730dabb368ae223e68ce545907948b75b2845502881216c934c"
+    },
+    {
+      "path": "GAMEDATA/JCG/OJOY0.JCG",
+      "size": 230,
+      "sha256": "5872b27c50bb69e97355b4255dd34546d6235014ea1a5b973d228fb41a9a900a"
+    },
+    {
+      "path": "GAMEDATA/JCG/OJOY1.JCG",
+      "size": 230,
+      "sha256": "5cce23b0fbdde1798735d72d148581533cb0a3f0bb0a6a9213a16998c043ea42"
+    },
+    {
+      "path": "GAMEDATA/JCG/OJOY2.JCG",
+      "size": 230,
+      "sha256": "6c3bcfe96aa860b4f3027a07f32bc8cd045e45c2b7795cc31ab3ca919d6c21e9"
+    },
+    {
+      "path": "GAMEDATA/JCG/OJOY3.JCG",
+      "size": 230,
+      "sha256": "be4a4ef762de1af05f65b264d78ed26105bbf5e36d1391e280c20785ed0e9dde"
+    },
+    {
+      "path": "GAMEDATA/JCG/OJOY4.JCG",
+      "size": 230,
+      "sha256": "e5accf243537199d7e7bebe73e91430d9c5a6a0d9245eac7889803e97e052469"
+    },
+    {
+      "path": "GAMEDATA/JCG/OJOY5.JCG",
+      "size": 230,
+      "sha256": "b97596147e032d3e72e307a28af5dd933814d0e4aa00464663e4cb4406303341"
+    },
+    {
+      "path": "GAMEDATA/JCG/OJOY6.JCG",
+      "size": 230,
+      "sha256": "7f1bbe3f26527c23af9ef0e99ca55f3f865474e1ed46b17eaab9042ab2d572d3"
+    },
+    {
+      "path": "GAMEDATA/JCG/OJOY7.JCG",
+      "size": 230,
+      "sha256": "bb979204e71ec7391b3d4500cf5c59abc38bfa6e710ada6e6771d76738046d34"
+    },
+    {
+      "path": "GAMEDATA/JCG/OJOY8.JCG",
+      "size": 230,
+      "sha256": "fbc55d3db9c2784f30784fcb8951b65c1b51aee2f4b6a1f0894fcea72ddcf29f"
+    },
+    {
+      "path": "GAMEDATA/LEVEL/ASSAULT.B3D",
+      "size": 2369456,
+      "sha256": "b344c2cdfbb4ddb9813037aea0caadf8e443302f1065d1cdbae8e9209e5ee541"
+    },
+    {
+      "path": "GAMEDATA/LEVEL/BIGCITY.B3D",
+      "size": 1853729,
+      "sha256": "2c8a0faa318d107d1327598aa336cac874d30e9b7f479e2392bed009c2a59bb7"
+    },
+    {
+      "path": "GAMEDATA/LEVEL/ESPA.B3D",
+      "size": 2460840,
+      "sha256": "7cbd021700fb394daef353fa79a6362de76e2ea0b288f79e8d53c3fd22171cd3"
+    },
+    {
+      "path": "GAMEDATA/LEVEL/FEDSHIP.B3D",
+      "size": 1445045,
+      "sha256": "ec4be3f2fbb85e9a50161d8b4a22ca435fe68ae810aae9d12e9e7788723fcb7b"
+    },
+    {
+      "path": "GAMEDATA/LEVEL/FINAL.B3D",
+      "size": 2140035,
+      "sha256": "42f7ffe87df0643a430c0a870a9cbf0259b6792e12bd0bcf582f66ca14318a68"
+    },
+    {
+      "path": "GAMEDATA/LEVEL/GARDEN.B3D",
+      "size": 1877778,
+      "sha256": "e2ea2a66e04a6deebd7a1541b6bc582d61e7b96062946ee04830c982017a466a"
+    },
+    {
+      "path": "GAMEDATA/LEVEL/GUNGA.B3D",
+      "size": 1969043,
+      "sha256": "1423fdcc19a53e6d67cf574b7c60d0b294218b72f883b26b61f1b73548479c84"
+    },
+    {
+      "path": "GAMEDATA/LEVEL/MAUL.B3D",
+      "size": 1078398,
+      "sha256": "149f6a45be8f741b4abf8c8a3bb5e6ff99e14ff787e1576be7fa8deffc0a1339"
+    },
+    {
+      "path": "GAMEDATA/LEVEL/QUEEN.B3D",
+      "size": 2451832,
+      "sha256": "876d3b3208281d65b7b16e61c520bfc03d2edd71d060072b8c17b6ca92c4ec7e"
+    },
+    {
+      "path": "GAMEDATA/LEVEL/RACE.B3D",
+      "size": 2633849,
+      "sha256": "3a8816e4680cd9f9b8da5a557e9fb45ca34307f065e203b4d8157fd29a0a7ca0"
+    },
+    {
+      "path": "GAMEDATA/LEVEL/SWAMP.B3D",
+      "size": 2015514,
+      "sha256": "a3756cc8526966d45553fb3526e20796f8aac52bce9a2f62bcdaadd972f6b36e"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/ARENA.BIK",
+      "size": 6441988,
+      "sha256": "596009e30252cda20d937cbfb55baefa86f1fd167188a6fe1be45f1651dd159c"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/ARENA.BIL",
+      "size": 2521584,
+      "sha256": "68e440c5ae1dc692a1f5d79f322e971ec58b63701281698758a8d260c7757170"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/BIGAPE.BIK",
+      "size": 1115752,
+      "sha256": "b0e946f308fb15b121f6a965f2853d672c0847a56ba6eb5b2dd23b3200117f82"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/BIGAPE.BIL",
+      "size": 493384,
+      "sha256": "0180ded4f6a6f7a6a863aef81c291ad48f11e0e881ae17f33be318d9de0f85e5"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/LOGO.BIK",
+      "size": 2741616,
+      "sha256": "2538587ce586184ae2378d3290043f0cb0a32907262cae7f8615c22eec770408"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/LOGO.BIL",
+      "size": 1325124,
+      "sha256": "9053a49a11a74da5ec74a4c4de791bc06f424393fdf164f30eb4283901a0e55d"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/SCENE1.BIK",
+      "size": 25866320,
+      "sha256": "7756e10ce1a5ed1492b9de2161059ad29d90c866a7a35bd1d8888619b1df30f2"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/SCENE1.BIL",
+      "size": 10617712,
+      "sha256": "2df145cb21763653d26cd18c7db3e18534b9af17e5f42a252d5acea723ad32ee"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/SCENE2.BIK",
+      "size": 6223048,
+      "sha256": "de09369d03ee0fc22fd86a3d9c17b42d702b11547e5204cee3754c089da7dec7"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/SCENE2.BIL",
+      "size": 2454296,
+      "sha256": "877f81880c35a8c0333ce7ee39ae3be4bfec5e881715442bd7725fcbe649fe13"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/SCENE3.BIK",
+      "size": 7212852,
+      "sha256": "91d3ce707540e6b5275cc635277225a9a987b3c93892fc0c23c036423105aa71"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/SCENE3.BIL",
+      "size": 2890448,
+      "sha256": "d9cc7eb679c19dd3eb126689a08434efe2bb3aa33f7f01f0ceaeedfa5a9b5f5d"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/SCENE4.BIK",
+      "size": 16676500,
+      "sha256": "c66e52b5061350cd1c1fb6f204f0890a8ed74937c5cd93cbc4d67a5dc3e46278"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/SCENE4.BIL",
+      "size": 6687320,
+      "sha256": "fa66ab4f8be32757f03c4d4825ac53e716d438f82a1d41c446a18dbc0893ea7d"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/SCENE5.BIK",
+      "size": 10020316,
+      "sha256": "8704d132df934d79cdf15e471f28090d742131679252d1ac5a4487625f558ab2"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/SCENE5.BIL",
+      "size": 3941160,
+      "sha256": "e81295e97597f239ca3ba8fab2a1f56fbfaf8c9de9f9228f67cfbfcabfa58405"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/SCENE6.BIK",
+      "size": 8254912,
+      "sha256": "96144c560c7449a0c3a5976c6cc9a45aff52b9c7413127eb7bdf434a0ff1607a"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/SCENE6.BIL",
+      "size": 3236172,
+      "sha256": "188bd4d6eecf0d2da8464768c449dcbe36e3ed0df68a7cd1aa7d39c33d79d8fe"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/SCENE7.BIK",
+      "size": 24061592,
+      "sha256": "41d05db68320aaa1f22260e5c7b3a363526d30ffd26343a0ee7c053a96b1b9d9"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/SCENE7.BIL",
+      "size": 9501836,
+      "sha256": "1bd974df5afad6e62f5cee21d8595f8f83b491695ef4e92842b11d4acf9a0c9f"
+    },
+    {
+      "path": "GAMEDATA/MOVIE/SCENE8.BIK",
+      "size": 38138012,
+      "sha256": "42f21e69fbd0118fc87bf4c229d074d612660f89b663eec15305f22539fe354a"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/BIGCITY01SKYDOCK.IMC",
+      "size": 1584032,
+      "sha256": "edacc149a51e5e26d56d58057522b058a015350e11345a9107df4e54d5abe9b1"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/BIGCITY02CRATEROOF.IMC",
+      "size": 1468242,
+      "sha256": "b85fc3f2c77b536d89be5d4feb1e3f8cb8a261eb7740521bbeaa114fb35dc4f5"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/BIGCITY03ENERGYROOF.IMC",
+      "size": 1162135,
+      "sha256": "358d05d645f5106a406582db984d158d9477349666f0e749356b02ca63b1d0e2"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/BIGCITY04LOBBY.IMC",
+      "size": 724931,
+      "sha256": "8e37053ac98452dd5d382fc719b78ad33bb905ef89697274e99c0e5030f84021"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/BIGCITY05COMPUTERROOM.IMC",
+      "size": 675504,
+      "sha256": "20a7b5e1bfbaf023b0681b189aeb9b18f0bb7935766f252004318091c93348e4"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/BIGCITY06MALL.IMC",
+      "size": 1346754,
+      "sha256": "5e2ec20d022b4d22a00d9517e8daa569eccb567f423188caa3391aeebedffc01"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/BIGCITY07POWERCHAMBER.IMC",
+      "size": 728865,
+      "sha256": "d39d40a8fddbe3ffe67f68227006a2e24103624e22f29a99034bd0be270e65fe"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/BIGCITY08SUBQUIET.IMC",
+      "size": 576215,
+      "sha256": "b89d50a80c1072df2d8a25fb8720eb45f7194b8cda9d3b462727bfcce10fa76c"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/BIGCITY09SUBQUIETWIND.IMC",
+      "size": 1062729,
+      "sha256": "62d6cd19193315dab8ac1172b85bddfa6dcb4edad8a74ba7db0d98e870884db8"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/BIGCITY10SUBMEDIUM.IMC",
+      "size": 1003625,
+      "sha256": "dee3b4c98dcd3e22b65a94ef8bdec7b833d60970f5e3246c49807c4757031273"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/BIGCITY11SUBMEDIUMWIND.IMC",
+      "size": 1576179,
+      "sha256": "862dfd561c9a04ecd1a0107a89a083dd257e3dd45cb5b3db5732b2bca8973d21"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/BIGCITY12SUBLOUD.IMC",
+      "size": 1400057,
+      "sha256": "e28b3452a5a45f197a0e6a83eaeed47f49d40ed8df0a7a166b468a65b7ea0188"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/ESPA01DESERT.IMC",
+      "size": 1301176,
+      "sha256": "48485f438b19f22b0f90ffcb32923513c8510e5e03ff44f7aa92a4e7673e8a65"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/ESPA02DESERTGULLEYS.IMC",
+      "size": 1231680,
+      "sha256": "a86a60dc9fbd3cc02f8b9765991ede01b1f14b86ec8698074ecc351b12bf9a46"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/ESPA03WATTOSHOP.IMC",
+      "size": 1960929,
+      "sha256": "553c5cde79ffcbbca32906cd8408241339b7ce8239d989615b97144297369110"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/ESPA04BAR.IMC",
+      "size": 3006606,
+      "sha256": "59e96f92b7c9bc23b5a12fe5508e6262a951d4470d3e5bd0c8836d801e2b9ac7"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/ESPA05JUNKYARD.IMC",
+      "size": 2216630,
+      "sha256": "2e32571259d6f8a7a1ccd4e2f1c462b59b20302317873edabd26aeea4abf37c0"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/ESPA06MARKETROOM.IMC",
+      "size": 949274,
+      "sha256": "dc0490576c645700645348a639ae617c8c846107da28ca0b40e2b39a5455946b"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/ESPA07BATHHOUSE.IMC",
+      "size": 1091956,
+      "sha256": "b40a6006947971d5169b91a440796ff392942e8acd75ee8d15e2e3195e686e9b"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/ESPA08GHETTOSTREET.IMC",
+      "size": 1770063,
+      "sha256": "181269acebff8d7b11c4be42ef48d95fb3c29589844593432442c45932ac3a50"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/ESPA09MARKETBIG.IMC",
+      "size": 4007085,
+      "sha256": "4a55370f4c0dfafca1ee82fe48238d57f47ff2d6a4f4cb5cd673cba057a4bd06"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/ESPA10MARKETSMALL.IMC",
+      "size": 1190025,
+      "sha256": "ae92a29312b350e3ca1e8638b4a47e9684ffa60e603a2ff35ff784f0728b08c9"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/ESPA11MARKETBIGALLEY.IMC",
+      "size": 2102469,
+      "sha256": "61ba4bf0f01b77ea6017c810748ca7b9568303e1d2e9f27a2226e9203b2e252b"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/ESPA12GHETTOALLEY.IMC",
+      "size": 1569352,
+      "sha256": "8631fc29d2392520e9f789c761b0cc74bc921ef6c1be2e5a907e340e2474a151"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/ESPA13ROOFTOPSQUIET.IMC",
+      "size": 1517917,
+      "sha256": "07bb350567d8e22ab5bdb4dd1ea19593b8849eb3523f4bf74f08890825512e8e"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/ESPA14BACKALLEYSQUIET.IMC",
+      "size": 1537513,
+      "sha256": "db1493dba218bed8e8fc6b7fb4bd560ac44c6d7789a0602296955cb61e8a636d"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/FEDSHIP01CONFERENCEROOM.IMC",
+      "size": 715822,
+      "sha256": "2a93506e138ea1270c95410f6569cfdc2fa853aebb8569e39f906597d816afde"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/FEDSHIP02GENERICHALLWAY.IMC",
+      "size": 1436205,
+      "sha256": "5be9fe5569126ca2e348885356c84535d459ae7e0fd5f1e2b9786745a08755c2"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/FEDSHIP03SMALLHANGAR.IMC",
+      "size": 1603300,
+      "sha256": "f785f6e6c56129db7097f2b238f8b4d478b34c8397b3c609ec6ba402a697bd96"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/FEDSHIP04LARGEHANGAR.IMC",
+      "size": 3271306,
+      "sha256": "7cdd43fa8f0a2ce921de8807410193be575816d349f7de7e0efce9c991bb899c"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/FEDSHIP05HANGARHALLWAY.IMC",
+      "size": 1446994,
+      "sha256": "01117bc4a6185ced1075911c55fb6a1160ddff1b8fbc16a62e164a7a41198a79"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/FEDSHIP06STORAGEROOM1.IMC",
+      "size": 400988,
+      "sha256": "3ed964571a8aa1675134cfa4e65d937f27d84fb5b2c527dc69a53453d2806f33"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/FINAL01MAINHALL.IMC",
+      "size": 1655389,
+      "sha256": "71b62388d5ed72947af9841751af1390b54cf93dff71091770a6322617829817"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/FINAL02OUTDOORCONTROLVISTA.IMC",
+      "size": 1213393,
+      "sha256": "4e8d92a9d5e9293945cda098919caa48ad5c8fc50e5bc1a0d5fdcf6315c86593"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/FINAL03CELLBLOCK.IMC",
+      "size": 1438902,
+      "sha256": "4e8d848e08145df662a65687a21fb2e27cc3cca4c6f64db9b45f8b16388ed64e"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/FINAL04AIRSHAFT.IMC",
+      "size": 752393,
+      "sha256": "6d856e3473c576113e746e2a5069cf65df5392fab1dab67226f77d7b72242f25"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/FINAL05REACTORCORE.IMC",
+      "size": 1959439,
+      "sha256": "9ea3ee68fe9df85a2e663c90eedc7f3244e528bddfdb3aaf686102948e1df624"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/FINAL06FORCEFIELDHALLWAY.IMC",
+      "size": 942105,
+      "sha256": "ddb15483e51a06b8c9b433a2f70f7942599876606f9fe40bd2e2bb44189656db"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/FINAL07BIGSHAFTROOM.IMC",
+      "size": 1529812,
+      "sha256": "e5aa696877e8d209c52104889be8bace48f05294aa9d394d8e6345c2879b9e6c"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/FINAL08GENERATORROOM.IMC",
+      "size": 1078742,
+      "sha256": "eaf73170f04cdaa425b2fcc249bbf5b6188788e8278540a06118e7a38d361c59"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/GARDEN01BRIDGE.IMC",
+      "size": 1302535,
+      "sha256": "7a94533ca0ee29aa3eb5af465951c0e443e9955b1a1b1d7406855b1ac977397f"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/GARDEN02WATERFALL.IMC",
+      "size": 492676,
+      "sha256": "1238f4443ed88cec22ce2b28d93da3a0d0f9676dcef2e0cf3be75a9a82da3ff9"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/GARDEN03REFLECTINGPOOL.IMC",
+      "size": 1941296,
+      "sha256": "8ed03a57a33567c6cb4ca7d4b7a1c2afbae3573197f449d17e5e483493189f1d"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/GARDEN04COURTYARD.IMC",
+      "size": 864273,
+      "sha256": "b807c6d95c1d05ab935ac8b10aefa1001b2ba5ae2c9fe57e216b26baec04b0ef"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/GARDEN05DESERTEDTOWN.IMC",
+      "size": 1626793,
+      "sha256": "5582433e51bfbec71f51c4974c4fc113e100596b78495ebce3d07162fb814828"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/GARDEN06PIAZZA.IMC",
+      "size": 897242,
+      "sha256": "9541762cd35e39c6b66d16b1f6ba718ce3878729a7fe8aa1107923481e1d768f"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/GARDEN08GARDENPATH.IMC",
+      "size": 891660,
+      "sha256": "b0abc4314acf94dcd787568aa140dcbaf993faa2c0580da572f5bde17acbbb45"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/GARDEN09GARDENPATHROOM.IMC",
+      "size": 761501,
+      "sha256": "a83948f72a0d641751d4f6f9cbe22f16a1817922faeb376035e391ac764f8144"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/GUNGA01GENERICPOD.IMC",
+      "size": 1018017,
+      "sha256": "c42624b0f2ddf023362de58a7b1fed1c0fffa090268d7a1f120cdd720728ec14"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/GUNGA02INTERESTINGPOD1.IMC",
+      "size": 1634326,
+      "sha256": "fb746282e4c114a7fa4a47d2ece355514715d22ec526eeab86e9c411fd81533a"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/GUNGA03POOLPOD.IMC",
+      "size": 1606185,
+      "sha256": "cb92c5f4da38b3032694aedfd71edb9a6d810d22383f532afea104d727c0b57e"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/GUNGA04GENERICHALLSELEVS.IMC",
+      "size": 344713,
+      "sha256": "e193d4b7bf274d95592ff3e7d32a4a0dec4c849e8aebe11b9e3e751007053886"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/GUNGA05SPECIALHALLELEV.IMC",
+      "size": 775400,
+      "sha256": "e552303b2e50a23f6f35c48748f556be8ac603697e5fde458c6b8cf2807acef4"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/GUNGA06INTERESTINGPOD2.IMC",
+      "size": 1240467,
+      "sha256": "befaf32d873ad8ae032478ae718707f0fd76c9c04233bcb71c523b128779749b"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/GUNGA07COUNTDOWNPOD.IMC",
+      "size": 1206806,
+      "sha256": "a7d28975fab9a0c0e3d46a8f42cac215859a9eb616fc0fa2a22bec4d8ef6da2c"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/GUNGA08LIFTROOMPRISON.IMC",
+      "size": 1434508,
+      "sha256": "b3b7b298fe62a12fc4d8f25f0df767ade75c41b351c03f5d60f9800614b9db86"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/GUNGA09BONGOBAY.IMC",
+      "size": 620696,
+      "sha256": "fb18ab125a8ebce2ce6ab7bf7857d9667936a0d0e4ea7701bcc40ebec4c5a661"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/QUEEN03WATERFALLGARDEN.IMC",
+      "size": 947084,
+      "sha256": "c3b294f0445f504361f83dcb312bbe5a3876cc773627024a97a37b73b8f47a54"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/QUEEN04UPPERWALL.IMC",
+      "size": 1625429,
+      "sha256": "ba98e3e0cec9dd7e81e2f8f3621f63bd792f024ce65f34957619d0cfbae9e566"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/QUEEN05SMALLROOM.IMC",
+      "size": 653281,
+      "sha256": "592be01ccca4fcf893cefa2b6dd4400a8716f0ce2ec5beca2c2702812875a66e"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/QUEEN06SMALLWALKWAY.IMC",
+      "size": 998427,
+      "sha256": "f3c7f1df5238c10e6d0eb09378aa628574ca51b3cdaf5489b1239d299522d1c7"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/QUEEN07CITYSTREETS.IMC",
+      "size": 3107022,
+      "sha256": "9b1bb0a773e696ab8b6bd1c7785bd51163bb15ad4495e6b2e12a137b0b631891"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/QUEEN08MEDIUMROOM.IMC",
+      "size": 807930,
+      "sha256": "3765c12fb67a7da1c4d4bc836c08e865277eeb92c82bc2ee4d68b4459b96e3ce"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/QUEEN09VISTA.IMC",
+      "size": 2775689,
+      "sha256": "29483c6153ac2b97b6bdd453eafd637b02541bcb21ab36ad92b942f24413f26f"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/QUEEN10BORINGROOM.IMC",
+      "size": 1897722,
+      "sha256": "58bbf696ba010527f0adb6a2d9f18e07756e94e3bb2d0ab52411995ec1ab3936"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/QUEEN11TANKPLAZA.IMC",
+      "size": 2969091,
+      "sha256": "bfb2381218e58cfb2cfee741c67e51d9dfec236ffb5d3dced37d62816b7f722e"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/QUEEN12TELEMETRYROOM1.IMC",
+      "size": 730111,
+      "sha256": "47bf4dd687bda237cdb9debc5571fdb6b12f8db3eda5fb35a4241645a15cd562"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/QUEEN13TELEMETRYROOM2.IMC",
+      "size": 493501,
+      "sha256": "df8ce4f7aff8481eb9fd6b5a4ba5e1be8ad3f5b25d8703002cdf0e465feeae9a"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/QUEEN14TELEMETRYROOM3.IMC",
+      "size": 450388,
+      "sha256": "60f3decc1eb72bf6b7ed1c4e4c58ddfc4cff5651e0e44f051483ef0c343814e4"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/QUEEN15HANGAR.IMC",
+      "size": 1044226,
+      "sha256": "a33efa8d971c4fe516dd5cf81fe58f5c8eac5a10b911780b4da90558db41cfd4"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/QUEEN16DOCKSIDE.IMC",
+      "size": 2890161,
+      "sha256": "2f3201228b944fb5f4133c98f31358ee16d9b4c51691a9ab9db759ea9f2230bd"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/RACE01STADIUMBLEECHERS.IMC",
+      "size": 2425189,
+      "sha256": "d9d6e818f0e3a32a412a95275d7420d8c9ee71e931440e7f5e9e8fd3c721899b"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/RACE02STADIUMARENA.IMC",
+      "size": 1842462,
+      "sha256": "b26dee4f5b541428d0357aed879be6ebf78b46a00d0022c86df6110a0ab27672"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/RACE03STADIUMSTREETS.IMC",
+      "size": 1716964,
+      "sha256": "c4dcde4706ac014185677ee219d9da29c7e3f71582217801d647febfd03956e3"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/RACE04BARBAND.IMC",
+      "size": 1165417,
+      "sha256": "abec03d31f47ab5ebf96cda4dd7b2e5a6006eb302273c52ddc21e84df1f3afab"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/RACE05MECHANICSPIT.IMC",
+      "size": 1616358,
+      "sha256": "5466f1e8bd06d8e9e25f407bcf3f45b1e50e7fc7e6a0c4b561238049900f6d03"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/RACE06STADIUMALLEYS.IMC",
+      "size": 1695440,
+      "sha256": "d0b0a2053170f5c48f3838106e019e74d3b52bb3c4dbf9ce293d22885f387f14"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/RACE07BARBAR.IMC",
+      "size": 1149654,
+      "sha256": "cb60fbe9154d6f353a781f49dd0238ec0697d5bba2a063434d2ca1ce57b79792"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/RACE08BARBACK.IMC",
+      "size": 1052557,
+      "sha256": "9413b99d8a5499f9fcd4e13eb2db7c5626c1e74c4be83862cb57941a90355a89"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/RACE09BARWAYBACK.IMC",
+      "size": 995810,
+      "sha256": "fda0fbff75f1e9ec15d040b4f0c419f7e89fcc43293ae71be7ef3fc04cdc2298"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQAIRSHAFTS.IMC",
+      "size": 1299390,
+      "sha256": "2013c5379e67d50f44561f6406572398f9bdf6fb52ac8e74b2296a0562df0894"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQASSAULTINTRO.IMC",
+      "size": 556579,
+      "sha256": "70505051124fba9f81c74dc48599da575f3f8d3a0b360c96750264095da19c1f"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQBIGCITY.IMC",
+      "size": 2867757,
+      "sha256": "f6d7abeac7c28f3f398fa0dfbae8199ecff0ca8b136165f27a6fe830b4249bd1"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQBIGCITYINTROCS.IMC",
+      "size": 1180354,
+      "sha256": "258d7da527368634dccf975ed203a3dbbf7a43f9fadbd08c415525dfa39c0e1f"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQBIGCITYSTALK1.IMC",
+      "size": 928150,
+      "sha256": "fdcc50cbb1d7f2e83ab8974cf314806dcfe1b30dc9a33e000e3e088281eadbed"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQBIGCITYSTALK2.IMC",
+      "size": 1762501,
+      "sha256": "d34af31a022be1584a6894345c4d4dc4634501030587be2716b0fa42c2747a02"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQDANGER1.IMC",
+      "size": 279476,
+      "sha256": "d7ff17c23da6f6d06b45dde53b88b0489cee037099692858aaeccd2b0addacb9"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQDANGER2.IMC",
+      "size": 228532,
+      "sha256": "2c41d4c39fe9d78a2706bdc4e5a6ee2260f7ec528368dcf63d9b2dbe0202e917"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQDROIDFIGHTEND.IMC",
+      "size": 591814,
+      "sha256": "96a620e631253bd09a7ff4d66ffaae9e10012fdda867ccdeb4c5730f7a1f6492"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQDROIDFIGHTLOOP.IMC",
+      "size": 3080283,
+      "sha256": "eb4c13052ac815e89e9f22f39283ddadf3577a8c38385d3ea74ba8a067f03a22"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQEERIE1.IMC",
+      "size": 924776,
+      "sha256": "a097e42d71bc9712dc123adf51473ec8d74eaf6c003748241e2077eb73c4485f"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQELEVATORSFX1.IMC",
+      "size": 532304,
+      "sha256": "e6688ff84b4d81b1ac14f8a3c1b5d2022ce8cf448449c6bafd738e528e7f19a8"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQELEVATORSFX2.IMC",
+      "size": 450969,
+      "sha256": "4b5609e4a9f20d2d79fc3253b6d6155292852513d66498f8323efa8b5c932fa0"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQESPA1.IMC",
+      "size": 2284980,
+      "sha256": "ad32472d1211af010a296e7f5543d6d6ea1fefde4c3846e37cee7ee0c58ad1f5"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQESPA2.IMC",
+      "size": 887136,
+      "sha256": "d22c3dd6fdd11707b146d600b0125403eec0315a68474ad0a64ed601a7e9e23f"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQESPAINTRO.IMC",
+      "size": 915630,
+      "sha256": "68f6a084ca3a525b6a8e39528549b7467f57e4b3b429a65ce5e86d7572f1d42a"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQESPAINTROCS.IMC",
+      "size": 1278524,
+      "sha256": "e37fc3ab8d59e39af89e19632004c8596092223da2b1eb11c60bf26852b9619b"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQESPATROUBLE.IMC",
+      "size": 1294701,
+      "sha256": "76f33cbc1046962f03e1289c7cca38b4fe131b9e225c9e3e6f0500d42b0095d9"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFEDANNOUNCE.IMC",
+      "size": 1153617,
+      "sha256": "a7e960085ecd28f2415082cb34a175ffbcac88fd74ecce45212ee58380aaf69f"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFEDERATION.IMC",
+      "size": 2325207,
+      "sha256": "07d4c1afc16bfaf1a41ae46b38015f0a5a632e2cc61e6689cbae5a0bf3550bbc"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFEDINTRO.IMC",
+      "size": 638497,
+      "sha256": "e049244461df90d8a4186873f08d3592b94a95b094b50b401a362085a5491f9d"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFEDSHIPCLOSECS.IMC",
+      "size": 596909,
+      "sha256": "51b50a84db7660d73948d670db1e8cdbb9ba50935c2e0ac304e5b2f977bbf191"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFEDSHIPINTROCS.IMC",
+      "size": 1357367,
+      "sha256": "2f22ec19da9eb8dd5fa7c8d4a2de8fa3f955061b161d8fabcab56c246c2fc556"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFIGHT1.IMC",
+      "size": 1366252,
+      "sha256": "a1326351abe9c7dad3ed00b71d318d6e27117e6500c465f7d5d69d3bba52410d"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFIGHT1END.IMC",
+      "size": 462802,
+      "sha256": "d0c31bb7259c9d48155384b32977739757ab96987e277c5a60381b0c98e803db"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFIGHT2.IMC",
+      "size": 1851168,
+      "sha256": "c6b57f28ba77288c17e9d7672e1203b21e95a1394364f184f02bccad88d4a2b1"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFIGHT2END.IMC",
+      "size": 165147,
+      "sha256": "3fc406410b0578ef488cf58312bac45167110a77859366a4d56a368e829853c2"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFIGHT3.IMC",
+      "size": 1715736,
+      "sha256": "be1f51954a0e5e166827d4dd33d8c1c2504fce727285be4707c37bccddd55ed4"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFIGHT4.IMC",
+      "size": 932530,
+      "sha256": "4314713f1e0b5b610d7d1c6ff36eae480ec1f66470639141fac202a4fc756647"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFIGHT4END.IMC",
+      "size": 318687,
+      "sha256": "13e9f83755a14d58f5d93accde39019f5d546e312194069e48b83723cc3f9006"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFIGHT5.IMC",
+      "size": 1108473,
+      "sha256": "a1881a9d81d083cd8312ff3a479fa3019d51831c97517f19a9ed64bfa5d3f2c9"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFIGHT5END.IMC",
+      "size": 206080,
+      "sha256": "011590fa00d33a291460627cf274e5feefeaaf92ebacf88cb78ffed99ad86131"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFIGHTMAUL1.IMC",
+      "size": 1928389,
+      "sha256": "ccd8ade9c19e51a351e7b3f6ba47d1db871f8859fa479594cc1b487fe0c062a8"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFIGHTMAUL1END.IMC",
+      "size": 385752,
+      "sha256": "99d9f16e8668b9c6f8e238de2ab2c02ced94a3c1fb4b6b580c2e5b2eb4f31f76"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFIGHTMAUL2.IMC",
+      "size": 1919585,
+      "sha256": "2add53613f600697a38cb31a56fe2556f611fea38912a9c1bdbd9c9bde93d7b9"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFIGHTMAUL2END.IMC",
+      "size": 403735,
+      "sha256": "b9bc0ae6c553ffe84e8829d5cb502ee5c148df7a6c3067a97f5c6f135ef6d36d"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQFIGHTRESCUE.IMC",
+      "size": 2066370,
+      "sha256": "e911c6802fd47d2dc5417462072a06e07248ce7d23c5abbecd577f7c900d1e40"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQGARDEN.IMC",
+      "size": 3333943,
+      "sha256": "80d4d86866b20ea9c78bf616067a46be180b351dbb29c6560f9dce2fc204e12f"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQGARDENINTROCS.IMC",
+      "size": 802101,
+      "sha256": "f9bb42228a588fee2119d11d77dce78c667897c583a645c0f72769a7f24feb26"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQGRIPPING1.IMC",
+      "size": 1506207,
+      "sha256": "e283943eabd1c0130fae19797a47b57afd869b5e6b3e0087efc97eefe82eea2a"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQGRIPPING2.IMC",
+      "size": 881551,
+      "sha256": "35e6bf49f5c7827c63b5ec8903f2eb80bc767b07c08f15b6c14e8b09b73a0e94"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQGUNGA1.IMC",
+      "size": 3317645,
+      "sha256": "c08e3dd8ed0bebb2ec81b434e232623e624c660d0b3b075e5eb845a3a74ae543"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQGUNGAINTRO.IMC",
+      "size": 605907,
+      "sha256": "4b869805518887618d4e51126fcd9ba5ac240acc328d91753cec3b685aad1f57"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQGUNGAPRISON.IMC",
+      "size": 673079,
+      "sha256": "4259520c94b259a6b6145d9e965a4d9ac05499e5098508bbfd73b7e62ee7e21c"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQJARJAR1.IMC",
+      "size": 1196168,
+      "sha256": "dcff602d446a9a8e03acb6c12da78dda6e3fd070137b2ac288711e0ba867e21c"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQJARJAR2.IMC",
+      "size": 1157949,
+      "sha256": "bca700cdd094a1f5ed833667d71bce451423a2e4a0ef911c948761f0fcf36a80"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQMAJESTY.IMC",
+      "size": 413311,
+      "sha256": "ffb2710ba6dc0eabfc085e96de5d3ea14139cbda12f70a6dc7dc0c3608b6eb6c"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQMAULDEATHLOOP.IMC",
+      "size": 612979,
+      "sha256": "21f3b6c86641140cdcecdda22c1d0832d711adb1b8b2616f3e23b7ca8154d34b"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQMAULDUELSTART.IMC",
+      "size": 393992,
+      "sha256": "934bcc09d4f1ae005553c69078dd299e6dd51f5f416038bbfa7203b8e3c7aa49"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQMAULINTROCS.IMC",
+      "size": 1270285,
+      "sha256": "1f2e43cf917cfc24b7a1c65ad02f06120a6168cb186fa31cf061a436900d268c"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQPALPATINE.IMC",
+      "size": 1487347,
+      "sha256": "059fdc88af068261b015e1af3d3af4cd63508be620232188bbffdb5712df7727"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQPLAYERDEATH.IMC",
+      "size": 168497,
+      "sha256": "6fde6c3e8edf5fe94ea9408ae4012801ff72c430be03ba616fa01f1b985e1e0c"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQQSHIPTAKEOFF.IMC",
+      "size": 625700,
+      "sha256": "1672c9dbf912c5fa241fc284a6fd0ccaae8dde92e370a000fb62fb2dac06a73d"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQQUEENINTRO.IMC",
+      "size": 582787,
+      "sha256": "03ad38ea50450c40fe5221619c56f19ed788fec091e6dacacec908a04c0d4dbb"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQQUEENINTROCS.IMC",
+      "size": 1747341,
+      "sha256": "462bc75178a2cfe8826b40efa487373240eab4e73277f52b283c7d3cd5510db5"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQQUIGONDEATH.IMC",
+      "size": 1370460,
+      "sha256": "8840fd827a2ecc0acf0200105e451954b52a9994f85df4e111326b34f5c28f13"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQRACECLOSECS.IMC",
+      "size": 2445874,
+      "sha256": "17dc00a6bbed3fcec97412ea5400afdad729306485c3f87a31797a2425139346"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQRACEINTRO.IMC",
+      "size": 715065,
+      "sha256": "d347e24ff4885260eacda71373752f573fac347640d26233dfd0cbc8872ce288"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQRACEINTROCS.IMC",
+      "size": 722287,
+      "sha256": "d889995716c2b59c7813d55ef5d4d133f661bd81fb45e7199908bac4fb0d6d66"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQREACTOR.IMC",
+      "size": 2857947,
+      "sha256": "ff2a2a2db25ae703a3404b099805d83fe4f87f50233816968e39aa3e13f81478"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQSCARY1.IMC",
+      "size": 436801,
+      "sha256": "20dc3d97201b5e41171f9f3c6b608099dc98f001e26e7c9717c241d3465be573"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQSCARY2.IMC",
+      "size": 541132,
+      "sha256": "a1c28e3ac17edcdb8c680de7c64e62808b162a45333b47a0f74ea25e38f4ab1d"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQSIDIOUSMOOD.IMC",
+      "size": 2314422,
+      "sha256": "50a6ff108258368db7326c8a03a0de028cb1f4a05a6e79fd824df30dd1149ee2"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQSTALK1.IMC",
+      "size": 910354,
+      "sha256": "4e9eae51280ed6bf28a5c4cfebc3f1b4871a769d2ef48fefa5a2da2cf3ee8bf0"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQSTALK1END.IMC",
+      "size": 96964,
+      "sha256": "8c87ad61d41214f30c6b78341cb7cb094b62ea2976e2899140b1bbf3f7003cf0"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQSTALK2.IMC",
+      "size": 1715820,
+      "sha256": "79ff3204577fc59d90372c826fbc14a60e0a4921e7019299ef0466fae636d42f"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQSTALK2END.IMC",
+      "size": 342862,
+      "sha256": "fbf5639aff9d37ac00ed2ec976d96c12757b8ed631638cba2a5c754cde85ffe1"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQSUCCESS1.IMC",
+      "size": 505308,
+      "sha256": "15e195db73c2d7a158620da71422f2fd75033f5003cf866839f1d266fa655159"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQSUCCESS2.IMC",
+      "size": 612176,
+      "sha256": "55fa5d6bc0001a78aa38f4110f934d592aca27fefc6a554938945e511a9ba911"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQSUCCESS4.IMC",
+      "size": 164049,
+      "sha256": "87c5565d5c656c3d40c3b356680feed514f7882e2a5ee6293729ff66f2007ede"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQSWAMP1.IMC",
+      "size": 2806605,
+      "sha256": "42801b436e78c3ba53d8fbd199216fcc43b2ea2be29e6cc7020fb14a4eb926da"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQSWAMP2.IMC",
+      "size": 1594090,
+      "sha256": "4ed18343cb79d01a03417bfd6d8564502aec98a10034ec20724887f221dfdc02"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQTENSE1.IMC",
+      "size": 1914957,
+      "sha256": "2b58cc1c076812c5495e174550612b2056e5fe2d577983a2ab6ac535867161f0"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQTENSE2.IMC",
+      "size": 4234285,
+      "sha256": "60ba7c4165bcd52f6efcc002e3393924aa7690aa77d30a9aa6bfac759fe16a80"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQTHEED.IMC",
+      "size": 4091954,
+      "sha256": "94c7bdc10d7aabd6a48bc4046fc47cb118920fd0a7ba6ce181d175ccfc3c70d4"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQTHEEDATTACK.IMC",
+      "size": 1398844,
+      "sha256": "442a7a173584abf3ab0a97db5ed65418a2e7c485d682db3256c1afd61e33f3ef"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQTHEEDSTALK.IMC",
+      "size": 2116127,
+      "sha256": "e4fa09ff7ccaeaddbe263f7dff0a564ebf20a06a823ede1f6de65ba599970e7b"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQTHEEDSTALKEND.IMC",
+      "size": 119078,
+      "sha256": "fdf2210b7e47819f0bcedeb195b953fe0487376166833df7f9ebf780fb68adf6"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQWATTO.IMC",
+      "size": 723032,
+      "sha256": "16a781bba095e5323e07fcadabea4552d6ed7ef5c45cb587dd3a115d602472ae"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQWATTORACE.IMC",
+      "size": 785213,
+      "sha256": "9a971e30a2a6bca209fef7cfbbf2760089d96ad1f6195c10533a31a69f090e71"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQYAY1.IMC",
+      "size": 463864,
+      "sha256": "10b0979520c7355cce325f69d60275cbcae2447f2325fc15f9e3a1402f45b777"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SQYAY2.IMC",
+      "size": 238787,
+      "sha256": "b8a3f544eccee6a826260cbc342e7ebce987c7a19f2ac2de7fa026845d1e558d"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SWAMP01POND.IMC",
+      "size": 1790657,
+      "sha256": "f6485bdd4ffd0b59f2f15d21e9e56235dad62f09b7821da3fb5cd091944cdf34"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SWAMP02CORRIDOR.IMC",
+      "size": 1820592,
+      "sha256": "fb6f5677ea747cb02fea069a50a28c035b2edfd3890ef54e7d763e9021e1fc44"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SWAMP03BLOCKMAZE.IMC",
+      "size": 3361215,
+      "sha256": "554c0e46d1334ac4bc624bac3ec490fa3a87b7b9042b3014cb753eec1056fc0e"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SWAMP04PRETREEMAZE.IMC",
+      "size": 1876978,
+      "sha256": "b61b486f8a8a359ffe65dbf6c52c97b52add55e5a4c7909b82ecb16eedafcb43"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SWAMP05TREEMAZE.IMC",
+      "size": 4932045,
+      "sha256": "0e5f7f4597e22248d9a3b5e7400566655e55b828d290e2367723e4d8cb281e19"
+    },
+    {
+      "path": "GAMEDATA/MUSIC/SWAMP06GULLEYS.IMC",
+      "size": 1809785,
+      "sha256": "ce7b71d2c307455116a1fa4fea61ef9766aca7a04cddf87b4216fb7dd7aca074"
+    },
+    {
+      "path": "Install/DINSTALL.EXE",
+      "size": 61440,
+      "sha256": "ebadb7952ace6b2364d2a602349b9c73c5961a91beb90df6edc1b529532e538b"
+    },
+    {
+      "path": "Install/DSETUP.DLL",
+      "size": 135680,
+      "sha256": "5112c736fa664cfd658c465fad781fe7ffd2753470cbcf7019b5a6ab08c4800f"
+    },
+    {
+      "path": "Install/DSETUP16.DLL",
+      "size": 64512,
+      "sha256": "3f0583ae9b6b7598e76062c95d54d97265848ef383307f4f2da40872d83d7b28"
+    },
+    {
+      "path": "Install/DSETUP32.DLL",
+      "size": 57344,
+      "sha256": "da8e37348fb029203ba804658b118720b19a7815ec96d101de865ecee25a0fd3"
+    },
+    {
+      "path": "Install/FONTS.BIN",
+      "size": 2176,
+      "sha256": "4fac3658c59ef2f60280ecc4db66f8653964e666cf0efaebf4cd6e66e8bc07d7"
+    },
+    {
+      "path": "Install/Fontmake.dll",
+      "size": 219136,
+      "sha256": "5e309933ec34652830981cc450abafffadf25d3fb178989478a29482033dde17"
+    },
+    {
+      "path": "Install/INSTDX50.EXE",
+      "size": 29184,
+      "sha256": "6632b742acfbbc654df898ab6dd582b9442565fb9a3cc4132bf152438da9385e"
+    },
+    {
+      "path": "Install/LAUNCHER.INI",
+      "size": 133,
+      "sha256": "ec3f73ca10249fa69a2648703733fa723a5b2283170ce6a0768b5bddd149159a"
+    },
+    {
+      "path": "Install/LAUNCHER.TAB",
+      "size": 15235,
+      "sha256": "1ac2f3916dddabd0586feb14409432750126adba3cdf94dbf3f99b2f18cc646c"
+    },
+    {
+      "path": "Install/LINSTALL.BMP",
+      "size": 50686,
+      "sha256": "fa203d2ec05e5e8e91bf7ed8b74c0680786d485b0f0706f9709db8a2799258b5"
+    },
+    {
+      "path": "Install/LINST_TM.BMP",
+      "size": 50686,
+      "sha256": "9e4dfe88369abcb61a08bdf822af7b029bff605f27704c39d9bb8d307a9e9270"
+    },
+    {
+      "path": "Install/License.txt",
+      "size": 4317,
+      "sha256": "b828ce58ba7508d0bdcae4e58792a3c93a804911ee9cae13cdea0979a173854e"
+    },
+    {
+      "path": "Install/PHANTOM.RTF",
+      "size": 1627188,
+      "sha256": "3603182103746866922fa601f8a11378fb15f0e0d7dd2199b6cd29968c29c0f2"
+    },
+    {
+      "path": "Install/PHANTOM.TXT",
+      "size": 1859,
+      "sha256": "a7d291debe694c162fd505ca1e0dea5a8116eb7ee275096efde15664dba76590"
+    },
+    {
+      "path": "Install/POLYGLOT.DLL",
+      "size": 48128,
+      "sha256": "edf9e0f381cafa8caa0c741c67957a85ae698b8cec10dbf5998881d861b7c7ef"
+    },
+    {
+      "path": "Install/README.RTF",
+      "size": 66820,
+      "sha256": "57f10cd91feb2b4a298898b328d5a1bcb3b0b70f2f2758da66c8aee67fa50714"
+    },
+    {
+      "path": "Install/README.TXT",
+      "size": 12437,
+      "sha256": "32233c40f83fbcbe86d8fee7dc7854695bda2316c7acdf12a62ffc5071d9c87d"
+    },
+    {
+      "path": "Install/REGISTER.EXE",
+      "size": 28672,
+      "sha256": "bc12b0fa1a0e3dbae5de305c20c6cdbb713a18f08718aa0d032af687fde93cd6"
+    },
+    {
+      "path": "Install/SCRN_01.BMP",
+      "size": 308278,
+      "sha256": "4b548097b43a1693815d399fe27072c70ace69a0d687f45bbe6439f15bc0d11b"
+    },
+    {
+      "path": "Install/SCRN_02.BMP",
+      "size": 308278,
+      "sha256": "ce6a85fd6d8ff4fc491d060fc6d60efc83b19be4e80145806f70435274826f7a"
+    },
+    {
+      "path": "Install/SCRN_03.BMP",
+      "size": 308278,
+      "sha256": "ba6284ee30eaa3febaf2194204d22ef42c257173ac4f606b078a32e954409dca"
+    },
+    {
+      "path": "Install/SCRN_04.BMP",
+      "size": 308278,
+      "sha256": "53228ecac9c0413746edc81cdfae134527b63946f132b3eaaf7472fc69bcb1da"
+    },
+    {
+      "path": "Install/SETUP.BMP",
+      "size": 308278,
+      "sha256": "57bad2212a31db276d4ba0477e3d5c5fb4611b0a0a0fc1d0f4c29f82b3218dee"
+    },
+    {
+      "path": "Install/SETUP.INI",
+      "size": 58,
+      "sha256": "6f50282e5c39495c625f0fc130856bab700d4b1aa084df17c97656274c96be4d"
+    },
+    {
+      "path": "Install/SYSCHECK.EXE",
+      "size": 221696,
+      "sha256": "3f014bc2a18c4f80600838512b8c80eafd6086ff724810e4db2ab2be7f8e0662"
+    },
+    {
+      "path": "Install/SYSCHECK.INI",
+      "size": 680,
+      "sha256": "54fa51a55f567e9e83c1a8a5f98fc5933fb2cdce7254e55a15c7479580184f77"
+    },
+    {
+      "path": "Install/WEBSITE.EXE",
+      "size": 16896,
+      "sha256": "17b3c86c263c83123bb5eb600b3ed2907b2c8c15010c93047c14041c8d2430f4"
+    },
+    {
+      "path": "Install/_ISDEL.EXE",
+      "size": 8192,
+      "sha256": "b526045cdf964674851fe70b54c1b486a78647be1aecb66bccc61d0a56eba183"
+    },
+    {
+      "path": "Install/_inst32i.ex_",
+      "size": 322026,
+      "sha256": "d1fa52f6dd4c3d445d725b1733ac937c7026aef10143b83b5cd0a98f7181f26e"
+    },
+    {
+      "path": "Install/_isres.dll",
+      "size": 142848,
+      "sha256": "b7eb2655f88f4f55a8a39dea92cb46d2846f0282d19297b0d46b27d446fbf4b0"
+    },
+    {
+      "path": "Install/_setup.dll",
+      "size": 11264,
+      "sha256": "e6d625453a3ff84925d2d93648010920302cc0963918c0978b76e57a821852e2"
+    },
+    {
+      "path": "Install/_setup.lib",
+      "size": 187556,
+      "sha256": "56a270732cc65784d405ca60470ac6dd53caa84697cd791184e2e3708a01c339"
+    },
+    {
+      "path": "Install/setup.exe",
+      "size": 45568,
+      "sha256": "64d55b0367abf8456498cfcad956f642972b720b116f829c54f3251513c1ef2f"
+    },
+    {
+      "path": "Install/setup.ins",
+      "size": 78555,
+      "sha256": "8063020a98e3761a2a4df90cb2924ba414e4157b5e7bd66df88873a243a829ac"
+    },
+    {
+      "path": "LAUNCHER.BMP",
+      "size": 230456,
+      "sha256": "7bdc876a6345a3856de52ac9679bfd7b63f808080b16a1b2e2a5163e057fdf4d"
+    },
+    {
+      "path": "SYSFONT.GCF",
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "SYSFONT.NDX",
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "SYSFONT.SPR",
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "TPM.EXE",
+      "size": 823296,
+      "sha256": "237ef53194f5836706627df7909acdfa5e8c769bacd6a07c1107f933da487713"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+/target
+
+# Local paths to owned game data
+/test_games.json
+
+# Never commit original game files, dumps or recompile caches
+*.iso
+*.ISO
+*.exe
+*.EXE
+*.dll
+*.DLL
+*.dmp
+/cache/
+/out/
+
+.vscode/settings.json
