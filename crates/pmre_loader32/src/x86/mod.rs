@@ -18,6 +18,7 @@ mod fonts;
 mod gamepad;
 mod gpu;
 mod hle;
+mod i18n;
 mod input;
 mod log;
 mod modules;

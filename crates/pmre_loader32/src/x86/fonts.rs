@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use pmre_pe::ImportName;
 use pmre_vfs::{CD_ROOT, INSTALL_ROOT, Vfs};
 
+use super::i18n::Text;
 use super::log::log;
 use super::modules;
 
@@ -230,9 +231,9 @@ pub fn prepare(cache: &Path, font: Font) {
 /// game shows, and what the window reports.
 static PENDING: std::sync::Mutex<Option<Font>> = std::sync::Mutex::new(None);
 static APPLIED: std::sync::Mutex<Option<Font>> = std::sync::Mutex::new(None);
-static STATUS: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+static STATUS: std::sync::Mutex<Option<Text>> = std::sync::Mutex::new(None);
 
-fn set_status(text: String) {
+fn set_status(text: Option<Text>) {
     *STATUS.lock().unwrap_or_else(|e| e.into_inner()) = text;
 }
 
@@ -242,7 +243,12 @@ fn set_pending(font: Font) {
 
 /// A line for the settings window about the last font change.
 pub fn status() -> String {
-    STATUS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    STATUS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(Text::shown)
+        .unwrap_or_default()
 }
 
 /// Whether the game has started with its fonts.
@@ -259,29 +265,35 @@ pub fn request(font: Font) {
         return;
     };
     if complete(cache, &font) {
-        set_status(String::new());
+        set_status(None);
         set_pending(font);
         return;
     }
     if BUSY.swap(true, Ordering::Relaxed) {
-        set_status("Still making another font; choose again when it is done.".into());
+        set_status(Some(Text::new(
+            "Still making another font; choose again when it is done.",
+            &[],
+        )));
         return;
     }
-    set_status(format!(
+    set_status(Some(Text::new(
         "Making {} characters (about half a minute)...",
-        font.describe()
-    ));
+        &[&font.describe()],
+    )));
     let spawned = std::thread::Builder::new()
         .name("fontmake".into())
         .spawn(move || {
             match super::make_font_in_child(&font) {
                 Ok(()) => {
-                    set_status(String::new());
+                    set_status(None);
                     set_pending(font);
                 }
                 Err(e) => {
                     log!("system font: {}: {e}", font.describe());
-                    set_status(format!("{} could not be made: {e}", font.describe()));
+                    set_status(Some(Text::new(
+                        "{} could not be made: {}",
+                        &[&font.describe(), &e],
+                    )));
                 }
             }
             BUSY.store(false, Ordering::Relaxed);
@@ -305,7 +317,7 @@ pub fn apply_pending() {
     };
     if let Err(e) = activate(cache, &font) {
         log!("system font: {e}");
-        set_status(format!("{}: {e}", font.describe()));
+        set_status(Some(Text::new("{}: {}", &[&font.describe(), &e])));
         return;
     }
     match super::tweaks::reload_fonts() {
@@ -315,7 +327,7 @@ pub fn apply_pending() {
         }
         Err(e) => {
             log!("system font: reopening: {e}");
-            set_status(format!("Could not switch the font: {e}"));
+            set_status(Some(Text::new("Could not switch the font: {}", &[&e])));
         }
     }
 }

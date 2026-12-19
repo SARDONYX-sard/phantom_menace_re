@@ -44,6 +44,8 @@ pub struct Settings {
     pub text_height: u32,
     /// Windows font face of that text; `None` keeps the installer's.
     pub font_face: Option<String>,
+    /// Window language: "system", "en" or a file stem in `locales/`.
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -61,6 +63,7 @@ impl Default for Settings {
             auto_start: true,
             text_height: super::fonts::ORIGINAL_HEIGHT,
             font_face: None,
+            language: "system".to_owned(),
         }
     }
 }
@@ -125,6 +128,7 @@ pub fn load(data: &Path) -> Settings {
                     });
                 }
                 "font_face" if !value.is_empty() => settings.font_face = Some(value.to_owned()),
+                "language" if !value.is_empty() => settings.language = value.to_owned(),
                 "smooth" => settings.smooth = flag,
                 "keep_aspect" => settings.keep_aspect = flag,
                 "game_resolution" => {
@@ -168,6 +172,7 @@ pub fn save(settings: &Settings) {
     if let Some(face) = &settings.font_face {
         text.push_str(&format!("font_face={face}\n"));
     }
+    text.push_str(&format!("language={}\n", settings.language));
     if let Err(e) = std::fs::write(path, text) {
         log!("settings: cannot write {}: {e}", path.display());
     }

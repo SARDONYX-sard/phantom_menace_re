@@ -408,8 +408,9 @@ fn main() {
 const GAME_BIN: &str = "phantom_menace_re";
 
 /// `cargo install-bin <dir> [--release] [cargo args...]`: builds the game
-/// executable and copies it into `<dir>` (created if needed). It needs
-/// nothing beside it: settings, saves and logs go to `<dir>/pmre_data`.
+/// executable and copies it into `<dir>` (created if needed), with the
+/// files in `crates/pmre_loader32/dist` (cheat list, UI translations).
+/// Settings, saves and logs go to `<dir>/pmre_data`.
 fn install_bin(args: &[String]) -> Result<()> {
     let (dir, cargo_args) = match args.split_first() {
         Some((dir, rest)) if !dir.starts_with('-') => (PathBuf::from(dir), rest),
@@ -439,6 +440,24 @@ fn install_bin(args: &[String]) -> Result<()> {
     let target = dir.join(file_name);
     std::fs::copy(&exe, &target)?;
     eprintln!("installed {}", target.display());
+    // The files that ship beside it (cheat list, UI translations).
+    copy_tree(&workspace_root().join("crates/pmre_loader32/dist"), &dir)?;
+    Ok(())
+}
+
+/// Copies every file under `from` into `to`, keeping the folders.
+fn copy_tree(from: &Path, to: &Path) -> Result<()> {
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            std::fs::create_dir_all(&target)?;
+            copy_tree(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), &target)?;
+            eprintln!("installed {}", target.display());
+        }
+    }
     Ok(())
 }
 

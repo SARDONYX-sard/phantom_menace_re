@@ -21,6 +21,7 @@ use pmre_vfs::localize::{self, LabFile};
 use pmre_vfs::{CD_ROOT, Vfs};
 use windows_sys::Win32::Globalization::{MultiByteToWideChar, WideCharToMultiByte};
 
+use super::i18n::Text;
 use super::log::log;
 
 /// Where the archive is on the disc, and where the game opens it.
@@ -32,7 +33,7 @@ const CP932: u32 = 932;
 
 /// The disc's archive, kept for Export.
 static ORIGINAL_LAB: OnceLock<Vec<u8>> = OnceLock::new();
-static STATUS: Mutex<String> = Mutex::new(String::new());
+static STATUS: Mutex<Option<Text>> = Mutex::new(None);
 /// The two-byte Shift-JIS codes the edited text uses.
 static EXTRA: Mutex<Vec<u16>> = Mutex::new(Vec::new());
 
@@ -41,14 +42,21 @@ pub fn extra_characters() -> Vec<u16> {
     EXTRA.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
-fn set_status(text: String) {
-    log!("translation: {text}");
+fn set_status(text: Option<Text>) {
+    if let Some(text) = &text {
+        log!("translation: {}", text.english());
+    }
     *STATUS.lock().unwrap_or_else(|e| e.into_inner()) = text;
 }
 
 /// What happened to the text at the last start or export.
 pub fn status() -> String {
-    STATUS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    STATUS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(Text::shown)
+        .unwrap_or_default()
 }
 
 fn decode(bytes: &[u8]) -> String {
@@ -102,10 +110,10 @@ pub fn apply(vfs: &mut Vfs, data: &Path, lab: Vec<u8>) {
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            set_status(String::new());
+            set_status(None);
             return;
         }
-        Err(e) => return set_status(format!("{EDITS}: {e}")),
+        Err(e) => return set_status(Some(Text::new("{}: {}", &[&EDITS, &e]))),
     };
     match edited_lab(lab, &text) {
         Ok((bytes, report)) => {
@@ -115,15 +123,15 @@ pub fn apply(vfs: &mut Vfs, data: &Path, lab: Vec<u8>) {
                     Arc::from(bytes),
                 );
             }
-            set_status(report);
+            set_status(Some(report));
         }
-        Err(e) => set_status(format!("{EDITS}: {e}")),
+        Err(e) => set_status(Some(Text::new("{}: {}", &[&EDITS, &e]))),
     }
 }
 
 /// The archive with the edits in (None when nothing changes), and a
 /// report.
-fn edited_lab(lab: &[u8], json: &str) -> Result<(Option<Vec<u8>>, String), String> {
+fn edited_lab(lab: &[u8], json: &str) -> Result<(Option<Vec<u8>>, Text), String> {
     let edits: BTreeMap<String, BTreeMap<String, String>> =
         serde_json::from_str(json).map_err(|e| e.to_string())?;
     let (version, mut files) = localize::read_lab(lab)?;
@@ -170,12 +178,12 @@ fn edited_lab(lab: &[u8], json: &str) -> Result<(Option<Vec<u8>>, String), Strin
         file.data = bytes;
         changed = changed.saturating_add(n);
     }
-    let mut report = format!("{changed} lines changed from {EDITS}");
+    let mut report = Text::new("{} lines changed from translation.json", &[&changed]);
     if !lossy.is_empty() {
-        report.push_str(&format!(
+        report = report.and(
             "; some characters have no Shift-JIS form ({}) and show as ?",
-            lossy.join(", ")
-        ));
+            &[&lossy.join(", ")],
+        );
     }
     if changed == 0 {
         return Ok((None, report));
@@ -188,7 +196,7 @@ fn edited_lab(lab: &[u8], json: &str) -> Result<(Option<Vec<u8>>, String), Strin
 /// [`status`]. Needs a started game.
 pub fn export(data: &Path) {
     if let Err(e) = write_export(data) {
-        set_status(format!("export: {e}"));
+        set_status(Some(Text::new("Export failed: {}", &[&e])));
     }
 }
 
@@ -218,10 +226,13 @@ fn write_export(data: &Path) -> Result<(), String> {
     if created {
         std::fs::write(&edits, &json).map_err(|e| format!("{}: {e}", edits.display()))?;
     }
-    set_status(if created {
-        format!("wrote {ORIGINAL} and {EDITS}")
+    set_status(Some(if created {
+        Text::new("Wrote translation.original.json and translation.json", &[])
     } else {
-        format!("wrote {ORIGINAL} ({EDITS} kept)")
-    });
+        Text::new(
+            "Wrote translation.original.json (translation.json kept)",
+            &[],
+        )
+    }));
     Ok(())
 }
