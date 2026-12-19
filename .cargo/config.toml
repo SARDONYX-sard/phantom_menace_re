@@ -1,4 +1,15 @@
+# `cargo build --release` builds phantom_menace_re.exe: the loader runs the
+# 32-bit game in its own process, so the default target is 32-bit Windows.
+[build]
+target = "i686-pc-windows-msvc"
+
+# Static CRT: the executable needs no Visual C++ runtime installed.
+[target.i686-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
 [alias]
+# `cargo xtask <command>`: analysis tasks (see xtask/src/main.rs).
 xtask = "run --release -p xtask --"
-run32 = "run -p pmre_loader32 --target i686-pc-windows-msvc --"
-build32 = "build -p pmre_loader32 --target i686-pc-windows-msvc"
+# `cargo install-bin <dir> [--release] [cargo args...]`: build
+# phantom_menace_re.exe and copy it into <dir>.
+install-bin = "run --release -p xtask --quiet -- install-bin"

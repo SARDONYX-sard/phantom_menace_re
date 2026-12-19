@@ -7,7 +7,7 @@
 //! rest go to the real system DLLs. The log shows which APIs the game uses
 //! and where it fails on current Windows.
 //!
-//! usage: `cargo run32 -- [--iso <image>] [--data <dir>] [--script <file>]
+//! usage: `phantom_menace_re [--iso <image>] [--data <dir>] [--script <file>]
 //! [--hidden] [--software] [-- <game args>]`
 //!
 //! Without `--iso` the window waits for a disc image chosen with Open ISO
@@ -32,6 +32,9 @@ fn main() {
 
 #[cfg(not(all(windows, target_arch = "x86")))]
 fn main() {
-    eprintln!("pmre_loader32 must be built for i686-pc-windows-msvc: use `cargo run32`");
+    eprintln!(
+        "phantom_menace_re must be built for i686-pc-windows-msvc \
+         (the default target in .cargo/config.toml)"
+    );
     std::process::exit(1);
 }

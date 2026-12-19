@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "xtask"]
+# `cargo build` / `cargo run` at the root mean the game; `--workspace` for all.
+default-members = ["crates/pmre_loader32"]
 
 [workspace.package]
 version = "0.1.0"

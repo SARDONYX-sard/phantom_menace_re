@@ -1,0 +1,5 @@
+# The loader is a 32-bit Windows program: rustup installs its target too.
+[toolchain]
+channel = "stable"
+targets = ["i686-pc-windows-msvc"]
+components = ["rustfmt", "clippy"]

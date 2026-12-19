@@ -198,6 +198,11 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let options = eframe::NativeOptions {
         viewport: viewport
             .with_title("The Phantom Menace")
+            .with_icon(std::sync::Arc::new(eframe::egui::IconData {
+                rgba: include_bytes!("../../assets/icon_64.rgba").to_vec(),
+                width: 64,
+                height: 64,
+            }))
             .with_active(!hidden),
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
