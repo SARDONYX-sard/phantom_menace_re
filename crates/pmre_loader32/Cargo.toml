@@ -15,6 +15,7 @@ pmre_ishield.workspace = true
 pmre_pe.workspace = true
 pmre_vfs.workspace = true
 eframe.workspace = true
+gilrs.workspace = true
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Globalization",

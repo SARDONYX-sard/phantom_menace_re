@@ -5,14 +5,20 @@ use eframe::egui;
 
 use super::log::recent_lines;
 use super::present::{self, GameState};
+use super::settings::{self, Settings};
+use super::dsound;
 
 pub struct LoaderApp {
     texture: Option<egui::TextureHandle>,
     shown_serial: u64,
+    /// Frames published by the game, counted over the last second.
+    fps_window: (std::time::Instant, u64),
+    fps: f64,
+    settings: Settings,
 }
 
 impl LoaderApp {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, settings: Settings) -> Self {
         present::set_repaint_context(cc.egui_ctx.clone());
         let backend = cc
             .wgpu_render_state
@@ -25,6 +31,9 @@ impl LoaderApp {
         Self {
             texture: None,
             shown_serial: 0,
+            fps_window: (std::time::Instant::now(), 0),
+            fps: 0.0,
+            settings,
         }
     }
 
@@ -55,7 +64,15 @@ impl eframe::App for LoaderApp {
         super::input::feed(&ctx, focused);
         self.update_texture(&ctx);
         let state = present::state();
+        let (since, first) = self.fps_window;
+        let elapsed = since.elapsed().as_secs_f64();
+        if elapsed >= 1.0 {
+            let serial = present::frame_serial();
+            self.fps = serial.saturating_sub(first) as f64 / elapsed;
+            self.fps_window = (std::time::Instant::now(), serial);
+        }
 
+        let before = self.settings;
         egui::Panel::top("status").show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label("The Phantom Menace");
@@ -66,6 +83,20 @@ impl eframe::App for LoaderApp {
                     GameState::Exited(code) => format!("exited (code {code})"),
                     GameState::Failed(e) => format!("failed: {e}"),
                 });
+                if state == GameState::Running {
+                    ui.separator();
+                    ui.checkbox(&mut self.settings.show_fps, "FPS");
+                    if self.settings.show_fps {
+                        ui.label(format!("{:.0}", self.fps));
+                    }
+                }
+                ui.separator();
+                ui.label("Volume");
+                ui.add(egui::Slider::new(&mut self.settings.volume, 0..=100).suffix("%"));
+                if self.settings != before {
+                    dsound::set_master(self.settings.volume);
+                    settings::save(&self.settings);
+                }
             });
         });
 

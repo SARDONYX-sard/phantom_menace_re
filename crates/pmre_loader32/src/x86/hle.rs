@@ -8,7 +8,9 @@ use windows_sys::Win32::System::LibraryLoader as ll;
 use windows_sys::Win32::System::Threading::{ExitProcess, ResumeThread, SuspendThread};
 
 use super::log::log;
-use super::{ddraw, dinput, files, modules, present, registry, state, stubs, text, window};
+use super::{
+    ddraw, dinput, dsound, files, gamepad, modules, present, registry, state, stubs, text, window,
+};
 
 /// Rust implementation for `dll!name`, if any.
 pub fn lookup(dll: &str, name: &str) -> Option<u32> {
@@ -59,6 +61,10 @@ pub fn lookup(dll: &str, name: &str) -> Option<u32> {
         ("user32", "SetWindowPos") => window::set_window_pos as *const () as usize,
         ("user32", "SetForegroundWindow") => window::set_foreground_window as *const () as usize,
         ("user32", "ClipCursor") => clip_cursor as *const () as usize,
+        ("dsound", "DirectSoundCreate") => dsound::direct_sound_create as *const () as usize,
+        ("winmm", "joyGetNumDevs") => gamepad::joy_get_num_devs as *const () as usize,
+        ("winmm", "joyGetDevCapsA") => gamepad::joy_get_dev_caps_a as *const () as usize,
+        ("winmm", "joyGetPosEx") => gamepad::joy_get_pos_ex as *const () as usize,
         ("dinput", "DirectInputCreateA") => dinput::direct_input_create_a as *const () as usize,
         ("ddraw", "DirectDrawCreate") => ddraw::direct_draw_create as *const () as usize,
         ("ddraw", "DirectDrawEnumerateA") => ddraw::direct_draw_enumerate_a as *const () as usize,

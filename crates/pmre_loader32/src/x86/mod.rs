@@ -12,8 +12,10 @@ mod com;
 mod d3d;
 mod ddraw;
 mod dinput;
+mod dsound;
 mod files;
 mod fonts;
+mod gamepad;
 mod hle;
 mod input;
 mod log;
@@ -21,6 +23,7 @@ mod modules;
 mod present;
 mod raster;
 mod registry;
+mod settings;
 mod state;
 mod stubs;
 mod surface;
@@ -103,7 +106,10 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     }
     log!("image: {}", args.iso.display());
     log!("data directory (saves, settings, logs): {}", data.display());
+    let settings = settings::load(&data);
+    dsound::set_master(settings.volume);
     veh::install();
+    gamepad::start();
 
     std::thread::Builder::new()
         .name("game".into())
@@ -131,7 +137,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     eframe::run_native(
         "phantom_menace_re",
         options,
-        Box::new(|cc| Ok(Box::new(app::LoaderApp::new(cc)))),
+        Box::new(|cc| Ok(Box::new(app::LoaderApp::new(cc, settings)))),
     )
     .map_err(|e| format!("window: {e}"))?;
     log!("window closed");
