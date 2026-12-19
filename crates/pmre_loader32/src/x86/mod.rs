@@ -31,6 +31,7 @@ mod state;
 mod stubs;
 mod surface;
 mod text;
+mod tweaks;
 mod veh;
 mod window;
 
@@ -135,6 +136,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let scripted = args.script.is_some();
     dsound::set_master(settings.volume, settings.muted || scripted);
     gpu::set_scale(settings.render_scale);
+    tweaks::set_fps60(settings.fps60);
     if args.software {
         gpu::disable();
     }
@@ -294,6 +296,7 @@ fn start_game(args: &Args, data: &std::path::Path) -> Result<(), Box<dyn Error>>
     }
 
     modules::load(&exe_path)?;
+    tweaks::loaded();
     let exe = modules::executable().ok_or("executable not registered")?;
     log!("starting {GAME_EXE} at {:#010x}", exe.entry);
     present::set_state(present::GameState::Running);

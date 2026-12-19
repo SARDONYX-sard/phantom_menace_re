@@ -138,7 +138,12 @@ impl LoaderApp {
                     ui.end_row();
 
                     ui.label("Frame rate");
-                    ui.checkbox(&mut s.show_fps, "Show");
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut s.fps60, false, "30 fps");
+                        ui.radio_value(&mut s.fps60, true, "60 fps");
+                        ui.separator();
+                        ui.checkbox(&mut s.show_fps, "Show");
+                    });
                     ui.end_row();
                 });
             });
@@ -238,6 +243,7 @@ impl eframe::App for LoaderApp {
             self.settings_window(&ctx);
         }
         super::gpu::set_scale(self.settings.render_scale);
+        super::tweaks::set_fps60(self.settings.fps60);
         if self.settings != before && !self.scripted {
             dsound::set_master(self.settings.volume, self.settings.muted);
             settings::save(&self.settings);

@@ -8,8 +8,9 @@
 //! 9C            pushfd
 //! FC            cld
 //! 60            pushad
+//! FF 74 24 24   push [esp+36]       ; the caller's return address
 //! 68 <index>    push index
-//! E8 <rel32>    call on_call        ; stdcall, pops index
+//! E8 <rel32>    call on_call        ; stdcall, pops both
 //! 61            popad
 //! 9D            popfd
 //! FF 25 <slot>  jmp dword ptr [slot]
@@ -106,17 +107,23 @@ pub fn make_stub(info: ImportInfo) -> Result<u32, String> {
     code[0] = 0x9C;
     code[1] = 0xFC;
     code[2] = 0x60;
-    code[3] = 0x68;
-    code[4..8].copy_from_slice(&index32.to_le_bytes());
-    code[8] = 0xE8;
-    let rel = on_call_addr.wrapping_sub(stub32.wrapping_add(13));
-    code[9..13].copy_from_slice(&rel.to_le_bytes());
-    code[13] = 0x61;
-    code[14] = 0x9D;
-    code[15] = 0xFF;
-    code[16] = 0x25;
-    code[17..21].copy_from_slice(&stub32.wrapping_add(24).to_le_bytes());
-    code[24..28].copy_from_slice(&info.target.to_le_bytes());
+    code[3..7].copy_from_slice(&[0xFF, 0x74, 0x24, 0x24]);
+    code[7] = 0x68;
+    code[8..12].copy_from_slice(&index32.to_le_bytes());
+    code[12] = 0xE8;
+    let rel = on_call_addr.wrapping_sub(stub32.wrapping_add(17));
+    code[13..17].copy_from_slice(&rel.to_le_bytes());
+    code[17] = 0x61;
+    code[18] = 0x9D;
+    code[19] = 0xFF;
+    code[20] = 0x25;
+    code[21..25].copy_from_slice(&stub32.wrapping_add(28).to_le_bytes());
+    code[28..32].copy_from_slice(&info.target.to_le_bytes());
+    if std::env::var("PMRE_CALLERS").is_ok_and(|w| w == info.name)
+        && let Some(flag) = WATCHED.get(index)
+    {
+        flag.store(true, Ordering::Relaxed);
+    }
     // SAFETY: `stub` lies inside the RWX arena (index < MAX_STUBS) and no
     // other code runs this slot before it is handed out below.
     unsafe { std::ptr::copy_nonoverlapping(code.as_ptr(), stub as *mut u8, STUB_SIZE) };
@@ -128,12 +135,22 @@ pub fn make_stub(info: ImportInfo) -> Result<u32, String> {
     Ok(stub32)
 }
 
+/// Imports whose callers are counted (`PMRE_CALLERS=<import name>`).
+static WATCHED: [std::sync::atomic::AtomicBool; MAX_STUBS] =
+    [const { std::sync::atomic::AtomicBool::new(false) }; MAX_STUBS];
+static CALLERS: Mutex<Option<HashMap<u32, u64>>> = Mutex::new(None);
+
 /// Called by every stub before the import runs.
-extern "stdcall" fn on_call(index: u32) {
+extern "stdcall" fn on_call(index: u32, caller: u32) {
     let slot = usize::try_from(index).unwrap_or(usize::MAX);
     let Some(counter) = COUNTS.get(slot) else {
         return;
     };
+    if WATCHED[slot].load(Ordering::Relaxed) && !super::log::is_quiet() {
+        let mut callers = CALLERS.lock().unwrap_or_else(|e| e.into_inner());
+        let entry = callers.get_or_insert_with(HashMap::new).entry(caller).or_insert(0);
+        *entry = entry.saturating_add(1);
+    }
     let count = counter.fetch_add(1, Ordering::Relaxed).saturating_add(1);
     let pos = RECENT_POS.fetch_add(1, Ordering::Relaxed);
     RECENT_CALLS[usize::try_from(pos).unwrap_or(0) % RECENT].store(index, Ordering::Relaxed);
@@ -208,5 +225,16 @@ pub fn summary() {
     log!("import call counts ({} imports used):", lines.len());
     for line in lines {
         log!("{line}");
+    }
+    let callers = CALLERS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if let Some(callers) = callers {
+        let mut rows: Vec<(u32, u64)> = callers.into_iter().collect();
+        rows.sort_by_key(|r| std::cmp::Reverse(r.1));
+        log!("callers of the watched import:");
+        for (caller, n) in rows.into_iter().take(16) {
+            let place = super::modules::containing(caller)
+                .map_or_else(|| format!("{caller:#010x}"), |(m, off)| format!("{m}+{off:#x}"));
+            log!("  {n:>9}  {place}");
+        }
     }
 }

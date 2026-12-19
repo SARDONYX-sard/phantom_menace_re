@@ -144,6 +144,7 @@ pub fn start(path: &Path) -> Result<(), String> {
                     Action::Quit => {
                         log!("script: quit");
                         super::profile::finish();
+                        super::stubs::summary();
                         std::process::exit(0);
                     }
                 }

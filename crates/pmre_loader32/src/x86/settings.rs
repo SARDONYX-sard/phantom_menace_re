@@ -26,6 +26,8 @@ pub struct Settings {
     pub volume: u32,
     pub muted: bool,
     pub show_fps: bool,
+    /// Run the game in its 60 Hz mode instead of at 30 fps.
+    pub fps60: bool,
     /// GPU internal resolution as a multiple of the game's.
     pub render_scale: u32,
     /// Smooth (linear) scaling of the picture to the window.
@@ -42,6 +44,7 @@ impl Default for Settings {
             volume: 30,
             muted: false,
             show_fps: true,
+            fps60: false,
             render_scale: 2,
             smooth: true,
             keep_aspect: true,
@@ -77,6 +80,7 @@ pub fn load(data: &Path) -> Settings {
                 }
                 "muted" => settings.muted = flag,
                 "show_fps" => settings.show_fps = flag,
+                "fps60" => settings.fps60 = flag,
                 "smooth" => settings.smooth = flag,
                 "keep_aspect" => settings.keep_aspect = flag,
                 "game_resolution" => {
@@ -100,10 +104,11 @@ pub fn save(settings: &Settings) {
         .game_resolution
         .map_or_else(|| "obi.ini".to_owned(), |(w, h)| format!("{w}x{h}"));
     let text = format!(
-        "volume={}\nmuted={}\nshow_fps={}\nrender_scale={}\nsmooth={}\nkeep_aspect={}\ngame_resolution={}\n",
+        "volume={}\nmuted={}\nshow_fps={}\nfps60={}\nrender_scale={}\nsmooth={}\nkeep_aspect={}\ngame_resolution={}\n",
         settings.volume,
         u8::from(settings.muted),
         u8::from(settings.show_fps),
+        u8::from(settings.fps60),
         settings.render_scale,
         u8::from(settings.smooth),
         u8::from(settings.keep_aspect),

@@ -100,8 +100,8 @@ pub mod perf {
         let mut ops = OPS.lock().unwrap_or_else(|e| e.into_inner());
         let current = &mut ops.0;
         if current.len() < 4000 {
-            let repeat = current.ends_with(letter);
-            if !repeat {
+            let last = current.trim_end_matches('+').chars().next_back();
+            if last != Some(letter) {
                 current.push(letter);
             } else if !current.ends_with('+') {
                 current.push('+');
@@ -144,6 +144,9 @@ pub mod perf {
         );
         let ops = OPS.lock().unwrap_or_else(|e| e.into_inner()).1.clone();
         super::super::log::log!("perf: last frame ops: {ops}");
+        if let Some(clock) = super::super::tweaks::game_clock() {
+            super::super::log::log!("perf: game clock {clock:.2} s");
+        }
         *window = Some((Instant::now(), serial));
     }
 }
