@@ -292,6 +292,7 @@ impl LoaderApp {
             return;
         }
         self.mouse_captured = captured;
+        super::log::log!("mouse {}", if captured { "captured" } else { "released" });
         let grab = if captured {
             egui::CursorGrab::Confined
         } else {
