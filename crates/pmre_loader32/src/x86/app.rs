@@ -16,11 +16,15 @@ pub struct LoaderApp {
     fps_window: (std::time::Instant, u64),
     fps: f64,
     settings: Settings,
+    /// The settings as last written to settings.ini.
+    saved: Settings,
     /// Input comes from an automation script, not the window.
     scripted: bool,
     /// The GPU frame texture registered with egui: frame id, smooth, egui id.
     gpu_texture: Option<(u64, bool, egui::TextureId)>,
     show_settings: bool,
+    /// The game has the mouse: hidden, confined, motion goes to the game.
+    mouse_captured: bool,
     /// A Reset, Stop or disc change waiting for confirmation.
     confirm: Option<Confirm>,
     /// Why the last relaunch failed.
@@ -54,10 +58,12 @@ impl LoaderApp {
             shown_smooth: true,
             fps_window: (std::time::Instant::now(), 0),
             fps: 0.0,
+            saved: settings.clone(),
             settings,
             scripted,
             gpu_texture: None,
             show_settings: false,
+            mouse_captured: false,
             confirm: None,
             error: None,
         }
@@ -93,17 +99,79 @@ impl LoaderApp {
 }
 
 impl LoaderApp {
-    /// The settings window. Everything applies at once except the game
-    /// resolution, which the game reads when it starts.
+    /// The settings window, by topic. Everything applies at once except the
+    /// game resolution, which the game reads when it starts.
     fn settings_window(&mut self, ctx: &egui::Context) {
         let mut open = true;
+        let mut pick = false;
         egui::Window::new("Settings")
             .open(&mut open)
             .resizable(false)
             .collapsible(false)
             .show(ctx, |ui| {
                 let s = &mut self.settings;
-                egui::Grid::new("settings").num_columns(2).spacing([24.0, 8.0]).show(ui, |ui| {
+                let grid = |ui: &mut egui::Ui, id: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
+                    egui::Grid::new(id)
+                        .num_columns(2)
+                        .spacing([24.0, 8.0])
+                        .min_col_width(130.0)
+                        .show(ui, |ui| add(ui));
+                };
+
+                ui.heading("Game");
+                grid(ui, "game", &mut |ui| {
+                    ui.label("Disc image");
+                    ui.horizontal(|ui| {
+                        let shown = s
+                            .iso
+                            .as_ref()
+                            .map_or_else(|| "(none)".to_owned(), |p| p.display().to_string());
+                        ui.label(shown);
+                        if ui.button("Change…").clicked() {
+                            pick = true;
+                        }
+                    });
+                    ui.end_row();
+
+                    ui.label("On startup");
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut s.auto_start, true, "Start the game");
+                        ui.radio_value(&mut s.auto_start, false, "Wait for Play");
+                    });
+                    ui.end_row();
+
+                    ui.label("Frame rate");
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut s.fps60, false, "30 fps");
+                        ui.radio_value(&mut s.fps60, true, "60 fps");
+                    });
+                    ui.end_row();
+
+                    ui.label("Game resolution");
+                    ui.vertical(|ui| {
+                        egui::ComboBox::from_id_salt("game-resolution")
+                            .selected_text(
+                                s.game_resolution
+                                    .map_or_else(|| "As in OBI.INI".to_owned(), |(w, h)| format!("{w}x{h}")),
+                            )
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut s.game_resolution, None, "As in OBI.INI");
+                                for res in settings::RESOLUTIONS {
+                                    ui.selectable_value(
+                                        &mut s.game_resolution,
+                                        Some(res),
+                                        format!("{}x{}", res.0, res.1),
+                                    );
+                                }
+                            });
+                        ui.small("Applies the next time the game starts.");
+                    });
+                    ui.end_row();
+                });
+
+                ui.separator();
+                ui.heading("Display");
+                grid(ui, "display", &mut |ui| {
                     ui.label("Internal resolution");
                     ui.horizontal(|ui| {
                         for scale in 1..=4 {
@@ -126,21 +194,15 @@ impl LoaderApp {
                     });
                     ui.end_row();
 
-                    ui.label("Game resolution");
-                    ui.vertical(|ui| {
-                        ui.radio_value(&mut s.game_resolution, None, "As in OBI.INI");
-                        for res in settings::RESOLUTIONS {
-                            ui.radio_value(
-                                &mut s.game_resolution,
-                                Some(res),
-                                format!("{}x{}", res.0, res.1),
-                            );
-                        }
-                        ui.small("Applies the next time the game starts.");
-                    });
+                    ui.label("Frame counter");
+                    ui.checkbox(&mut s.show_fps, "Show");
                     ui.end_row();
+                });
 
-                    ui.label("Sound");
+                ui.separator();
+                ui.heading("Sound");
+                grid(ui, "sound", &mut |ui| {
+                    ui.label("Volume");
                     ui.horizontal(|ui| {
                         ui.checkbox(&mut s.muted, "Mute");
                         ui.add_enabled(
@@ -149,17 +211,16 @@ impl LoaderApp {
                         );
                     });
                     ui.end_row();
-
-                    ui.label("Frame rate");
-                    ui.horizontal(|ui| {
-                        ui.radio_value(&mut s.fps60, false, "30 fps");
-                        ui.radio_value(&mut s.fps60, true, "60 fps");
-                        ui.separator();
-                        ui.checkbox(&mut s.show_fps, "Show");
-                    });
-                    ui.end_row();
                 });
+
+                ui.separator();
+                ui.heading("Mouse");
+                ui.label("Click the game to give it the mouse; Ctrl+Alt gives it back.");
+                ui.small("The game uses the mouse in play; its menus use the keyboard or a controller.");
             });
+        if pick && let Some(iso) = self.pick_iso() {
+            self.open(iso);
+        }
         if !open {
             self.show_settings = false;
         }
@@ -189,6 +250,33 @@ impl LoaderApp {
             }
         };
         Some((id, egui::vec2(gpu.width as f32, gpu.height as f32)))
+    }
+
+    /// Gives the mouse to the game or takes it back.
+    fn set_mouse_captured(&mut self, ctx: &egui::Context, captured: bool) {
+        if self.mouse_captured == captured {
+            return;
+        }
+        self.mouse_captured = captured;
+        let grab = if captured {
+            egui::CursorGrab::Confined
+        } else {
+            egui::CursorGrab::None
+        };
+        ctx.send_viewport_cmd(egui::ViewportCommand::CursorGrab(grab));
+        ctx.send_viewport_cmd(egui::ViewportCommand::CursorVisible(!captured));
+    }
+
+    /// Ctrl+Alt, losing focus, pausing or the game stopping take the mouse
+    /// back.
+    fn update_mouse_capture(&mut self, ctx: &egui::Context, focused: bool) {
+        if !self.mouse_captured {
+            return;
+        }
+        let release = ctx.input(|i| i.modifiers.ctrl && i.modifiers.alt);
+        if release || !focused || present::paused() || present::state() != GameState::Running {
+            self.set_mouse_captured(ctx, false);
+        }
     }
 
     /// Lets the user pick a disc image; returns it once chosen.
@@ -356,8 +444,9 @@ impl eframe::App for LoaderApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let focused = ctx.input(|i| i.focused);
+        self.update_mouse_capture(&ctx, focused);
         if !self.scripted {
-            super::input::feed(&ctx, focused);
+            super::input::feed(&ctx, focused, self.mouse_captured);
         }
         super::gamepad::set_active(focused && !self.scripted);
         self.window_screenshots(&ctx);
@@ -389,6 +478,10 @@ impl eframe::App for LoaderApp {
                     ui.separator();
                     ui.label(format!("{:.0} fps", self.fps));
                 }
+                if self.mouse_captured {
+                    ui.separator();
+                    ui.label("Mouse captured: Ctrl+Alt to release");
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.toggle_value(&mut self.show_settings, "Settings");
                     let label = if self.settings.muted { "Unmute" } else { "Mute" };
@@ -409,7 +502,6 @@ impl eframe::App for LoaderApp {
         super::tweaks::set_fps60(self.settings.fps60);
         if self.settings != before && !self.scripted {
             dsound::set_master(self.settings.volume, self.settings.muted);
-            settings::save(&self.settings);
         }
 
         egui::CentralPanel::default()
@@ -428,9 +520,18 @@ impl eframe::App for LoaderApp {
                     } else {
                         available
                     };
-                    ui.centered_and_justified(|ui| {
-                        ui.add(egui::Image::new((texture_id, shown)));
-                    });
+                    let response = ui
+                        .centered_and_justified(|ui| {
+                            ui.add(egui::Image::new((texture_id, shown)).sense(egui::Sense::click()))
+                        })
+                        .inner;
+                    if response.clicked()
+                        && state == GameState::Running
+                        && !present::paused()
+                        && !self.scripted
+                    {
+                        self.set_mouse_captured(&ctx, true);
+                    }
                 }
                 None if state == GameState::Idle => self.start_screen(ui),
                 None => {
@@ -451,6 +552,13 @@ impl eframe::App for LoaderApp {
                         });
                 }
             });
+
+        // Whatever changed this frame (the settings window, the start
+        // screen, the status bar) is written once it differs from the file.
+        if self.settings != self.saved && !self.scripted {
+            settings::save(&self.settings);
+            self.saved = self.settings.clone();
+        }
 
         if matches!(state, GameState::Preparing | GameState::Running) && !present::paused() {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));

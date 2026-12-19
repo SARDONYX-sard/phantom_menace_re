@@ -66,6 +66,8 @@ struct Args {
     /// Start this image at once; without it the window waits for Play
     /// (scripted runs start the image chosen in the window).
     iso: Option<PathBuf>,
+    /// Do not start the remembered image (after Stop).
+    no_autostart: bool,
     /// Outer window rectangle `x,y,w,h`, kept across Reset and Stop.
     window: Option<[f32; 4]>,
     data: PathBuf,
@@ -81,6 +83,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     let mut hidden = false;
     let mut software = false;
     let mut window = None;
+    let mut no_autostart = false;
     let mut raw = std::env::args().skip(1);
     while let Some(arg) = raw.next() {
         match arg.as_str() {
@@ -89,6 +92,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
             "--script" => script = Some(PathBuf::from(raw.next().ok_or("--script needs a path")?)),
             "--hidden" => hidden = true,
             "--software" => software = true,
+            "--no-autostart" => no_autostart = true,
             "--window" => {
                 let text = raw.next().ok_or("--window needs x,y,w,h")?;
                 let parts: Vec<f32> = text.split(',').filter_map(|v| v.parse().ok()).collect();
@@ -114,6 +118,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
         hidden,
         software,
         iso,
+        no_autostart,
         window,
         data,
         game_args,
@@ -141,10 +146,14 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     }
     log!("data directory (saves, settings, logs): {}", data.display());
     let settings = settings::load(&data);
-    let autostart = if args.test_pattern || args.iso.is_some() || args.script.is_none() {
+    // An image on the command line starts at once; otherwise scripted runs
+    // and the auto start setting start the remembered one.
+    let autostart = if args.test_pattern || args.iso.is_some() {
         args.iso.clone()
+    } else if args.script.is_some() || (settings.auto_start && !args.no_autostart) {
+        settings.iso.clone().filter(|iso| iso.is_file())
     } else {
-        settings.iso.clone()
+        None
     };
     // Scripted runs are tests: they stay silent.
     let scripted = args.script.is_some();
@@ -275,9 +284,10 @@ pub fn relaunch(iso: Option<&std::path::Path>, window: Option<[f32; 4]>) -> Resu
     if config.software {
         command.arg("--software");
     }
-    if let Some(iso) = iso {
-        command.arg("--iso").arg(iso);
-    }
+    match iso {
+        Some(iso) => command.arg("--iso").arg(iso),
+        None => command.arg("--no-autostart"),
+    };
     if let Some([x, y, w, h]) = window {
         command.arg("--window").arg(format!("{x},{y},{w},{h}"));
     }

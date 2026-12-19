@@ -194,9 +194,15 @@ const DIMOFS_Z: u32 = 8;
 const DIMOFS_BUTTON0: u32 = 12;
 
 /// Takes the window's input events for this frame. `capture` says whether
-/// the game should receive them (the window is focused).
-pub fn feed(ctx: &egui::Context, capture: bool) {
+/// the game should receive the keyboard (the window is focused), `mouse`
+/// whether it has the mouse (captured by a click).
+pub fn feed(ctx: &egui::Context, capture: bool, mouse: bool) {
     let mut state = lock();
+    if !mouse || !capture {
+        for index in 0..8 {
+            state.mouse_button(index, false);
+        }
+    }
     ctx.input(|i| {
         if !capture {
             // Release everything so no key stays stuck while unfocused.
@@ -226,6 +232,10 @@ pub fn feed(ctx: &egui::Context, capture: bool) {
                         state.key(dik, *pressed);
                     }
                 }
+                egui::Event::MouseMoved(_)
+                | egui::Event::MouseWheel { .. }
+                | egui::Event::PointerButton { .. }
+                    if !mouse => {}
                 egui::Event::MouseMoved(delta) => {
                     state.mouse_motion(delta.x.round() as i32, delta.y.round() as i32, 0);
                 }

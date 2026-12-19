@@ -38,6 +38,8 @@ pub struct Settings {
     pub game_resolution: Option<(u32, u32)>,
     /// The disc image chosen in the window, started by Play.
     pub iso: Option<PathBuf>,
+    /// Start `iso` as soon as the window opens.
+    pub auto_start: bool,
 }
 
 impl Default for Settings {
@@ -52,6 +54,7 @@ impl Default for Settings {
             keep_aspect: true,
             game_resolution: None,
             iso: None,
+            auto_start: true,
         }
     }
 }
@@ -84,6 +87,7 @@ pub fn load(data: &Path) -> Settings {
                 "muted" => settings.muted = flag,
                 "show_fps" => settings.show_fps = flag,
                 "fps60" => settings.fps60 = flag,
+                "auto_start" => settings.auto_start = flag,
                 "smooth" => settings.smooth = flag,
                 "keep_aspect" => settings.keep_aspect = flag,
                 "game_resolution" => {
@@ -108,11 +112,12 @@ pub fn save(settings: &Settings) {
         .game_resolution
         .map_or_else(|| "obi.ini".to_owned(), |(w, h)| format!("{w}x{h}"));
     let mut text = format!(
-        "volume={}\nmuted={}\nshow_fps={}\nfps60={}\nrender_scale={}\nsmooth={}\nkeep_aspect={}\ngame_resolution={}\n",
+        "volume={}\nmuted={}\nshow_fps={}\nfps60={}\nauto_start={}\nrender_scale={}\nsmooth={}\nkeep_aspect={}\ngame_resolution={}\n",
         settings.volume,
         u8::from(settings.muted),
         u8::from(settings.show_fps),
         u8::from(settings.fps60),
+        u8::from(settings.auto_start),
         settings.render_scale,
         u8::from(settings.smooth),
         u8::from(settings.keep_aspect),
