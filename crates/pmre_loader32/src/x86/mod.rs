@@ -217,6 +217,10 @@ fn start_game(args: &Args, data: &std::path::Path) -> Result<(), Box<dyn Error>>
     vfs.mount_host(&format!("{INSTALL_ROOT}\\OBI.INI"), data.join("obi.ini"));
     let cache = data.join("cache");
     fonts::mount(&mut vfs, &cache);
+    // The game's scratch directory (decoded sounds and the like).
+    let game_cache = cache.join("game");
+    std::fs::create_dir_all(&game_cache)?;
+    vfs.mount_host(&format!("{INSTALL_ROOT}\\CACHE"), game_cache);
 
     let exe_path = format!("{INSTALL_ROOT}\\{GAME_EXE}");
     let mut command_line = format!("\"{exe_path}\"");
