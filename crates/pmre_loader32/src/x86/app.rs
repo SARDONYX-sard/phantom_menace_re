@@ -157,9 +157,18 @@ impl LoaderApp {
                     ui.end_row();
 
                     ui.label("Frame rate");
-                    ui.horizontal(|ui| {
-                        ui.radio_value(&mut s.fps60, false, "30 fps");
-                        ui.radio_value(&mut s.fps60, true, "60 fps");
+                    ui.vertical(|ui| {
+                        ui.horizontal(|ui| {
+                            ui.radio_value(&mut s.fps60, false, "30 fps");
+                            ui.radio_value(&mut s.fps60, true, "60 fps (experimental)");
+                        });
+                        if s.fps60 {
+                            ui.small(
+                                "The game's own unfinished 60 Hz mode: parts of it count\n\
+                                 frames, so the character can get stuck on walls and\n\
+                                 subtitles vanish early. Use 30 fps to play.",
+                            );
+                        }
                     });
                     ui.end_row();
 
