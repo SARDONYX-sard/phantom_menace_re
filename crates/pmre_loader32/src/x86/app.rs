@@ -29,6 +29,10 @@ pub struct LoaderApp {
     menu_keys: Vec<(u8, std::time::Instant)>,
     /// Wheel motion not yet turned into arrow presses.
     menu_wheel: f32,
+    /// Where the menus' arrow was last sent (game pixels).
+    menu_pointer_at: Option<(i32, i32)>,
+    /// A left press was sent to a menu and awaits its release.
+    menu_button_down: bool,
     /// A Reset, Stop or disc change waiting for confirmation.
     confirm: Option<Confirm>,
     /// Why the last relaunch failed.
@@ -70,6 +74,8 @@ impl LoaderApp {
             mouse_captured: false,
             menu_keys: Vec::new(),
             menu_wheel: 0.0,
+            menu_pointer_at: None,
+            menu_button_down: false,
             confirm: None,
             error: None,
         }
@@ -336,6 +342,13 @@ impl LoaderApp {
         if !self.menu_keys.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(20));
         }
+        // Menus with their own arrow take the mouse itself; elsewhere a
+        // click is Enter.
+        let pointer = super::tweaks::menu_pointer_origin();
+        match pointer {
+            Some(origin) => self.menu_pointer(ctx, response, origin),
+            None => self.menu_pointer_at = None,
+        }
         let mut press = |dik: u8| {
             super::input::inject_key(dik, true);
             self.menu_keys.push((
@@ -345,7 +358,7 @@ impl LoaderApp {
             ));
             ctx.request_repaint_after(std::time::Duration::from_millis(20));
         };
-        if response.clicked() {
+        if pointer.is_none() && response.clicked() {
             press(DIK_RETURN);
         }
         if response.secondary_clicked() {
@@ -376,6 +389,53 @@ impl LoaderApp {
         }
         if self.menu_wheel.abs() >= NOTCH {
             ctx.request_repaint();
+        }
+    }
+
+    /// Menus that draw their own arrow follow the window's mouse messages:
+    /// the arrow goes where the mouse is over the game image, and the left
+    /// button clicks there.
+    fn menu_pointer(&mut self, ctx: &egui::Context, response: &egui::Response, origin: (i32, i32)) {
+        use super::tweaks::{MENU_CURSOR_HOME as HOME, MENU_SIZE};
+        use super::window as w;
+        let Some(pos) = response.hover_pos() else {
+            return;
+        };
+        // The game draws the arrow; the window's own cursor would double it.
+        ctx.set_cursor_icon(egui::CursorIcon::None);
+        let rect = response.rect;
+        // The game's screen is the menu area centred on it.
+        let screen = (
+            origin.0.saturating_mul(2).saturating_add(MENU_SIZE.0),
+            origin.1.saturating_mul(2).saturating_add(MENU_SIZE.1),
+        );
+        let to_game = |v: f32, min: f32, size: f32, pixels: i32| {
+            (((v - min) / size.max(1.0)) * pixels as f32).floor() as i32
+        };
+        let target = (
+            to_game(pos.x, rect.min.x, rect.width(), screen.0).clamp(
+                origin.0,
+                origin.0.saturating_add(MENU_SIZE.0).saturating_sub(1),
+            ),
+            to_game(pos.y, rect.min.y, rect.height(), screen.1).clamp(
+                origin.1,
+                origin.1.saturating_add(MENU_SIZE.1).saturating_sub(1),
+            ),
+        );
+        if self.menu_pointer_at != Some(target) {
+            w::menu_point_to(origin, target);
+            self.menu_pointer_at = Some(target);
+        }
+        // Clicks at HOME do not move the arrow.
+        let (pressed, released) =
+            ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released()));
+        if pressed {
+            w::post_mouse(w::WM_LBUTTONDOWN, w::MK_LBUTTON, HOME.0, HOME.1);
+            self.menu_button_down = true;
+        }
+        if released && self.menu_button_down {
+            w::post_mouse(w::WM_LBUTTONUP, 0, HOME.0, HOME.1);
+            self.menu_button_down = false;
         }
     }
 

@@ -12,6 +12,9 @@
 //! 47   settings           # open the settings window
 //! 48   mouse 40 -20       # relative mouse motion
 //! 49   click              # left button (`click 1`: right; optional hold ms)
+//! 49.2 point 320 240      # window mouse message at game pixel (x, y)
+//! 49.3 tap 320 240        # window left click at game pixel (x, y)
+//! 49.4 arrow 400 300      # a menu's own arrow to game pixel (x, y)
 //! 49.5 resize 800 600     # resize the window's inside
 //! 50   pause              # hold the game (as the Pause button does)
 //! 55   resume
@@ -66,6 +69,17 @@ enum Action {
     Click {
         button: usize,
         hold: Duration,
+    },
+    /// A window mouse message at a game pixel, clicking if `tap`.
+    Point {
+        x: i32,
+        y: i32,
+        tap: bool,
+    },
+    /// A menu's own arrow to a game pixel.
+    Arrow {
+        x: i32,
+        y: i32,
     },
     Quit,
 }
@@ -152,6 +166,31 @@ fn parse(text: &str) -> Result<Vec<Step>, String> {
                     hold: Duration::from_millis(hold),
                 }
             }
+            Some(word @ ("point" | "tap")) => {
+                let mut coord = || {
+                    words
+                        .next()
+                        .and_then(|w| w.parse().ok())
+                        .ok_or_else(|| err("bad position"))
+                };
+                Action::Point {
+                    x: coord()?,
+                    y: coord()?,
+                    tap: word == "tap",
+                }
+            }
+            Some("arrow") => {
+                let mut coord = || {
+                    words
+                        .next()
+                        .and_then(|w| w.parse().ok())
+                        .ok_or_else(|| err("bad position"))
+                };
+                Action::Arrow {
+                    x: coord()?,
+                    y: coord()?,
+                }
+            }
             Some("resize") => {
                 let mut size = || {
                     words
@@ -188,6 +227,20 @@ pub fn start(path: &Path) -> Result<(), String> {
                     std::thread::sleep(wait);
                 }
                 match step.action {
+                    Action::Arrow { x, y } => match super::tweaks::menu_pointer_origin() {
+                        Some(origin) => super::window::menu_point_to(origin, (x, y)),
+                        None => log!("script: arrow: no menu arrow up"),
+                    },
+                    Action::Point { x, y, tap } => {
+                        use super::window as w;
+                        w::post_mouse(w::WM_MOUSEMOVE, 0, x, y);
+                        if tap {
+                            std::thread::sleep(Duration::from_millis(50));
+                            w::post_mouse(w::WM_LBUTTONDOWN, w::MK_LBUTTON, x, y);
+                            std::thread::sleep(Duration::from_millis(100));
+                            w::post_mouse(w::WM_LBUTTONUP, 0, x, y);
+                        }
+                    }
                     Action::Key { dik, hold } => {
                         input::inject_key(dik, true);
                         std::thread::sleep(hold);

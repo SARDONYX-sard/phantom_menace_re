@@ -305,3 +305,44 @@ pub unsafe extern "system" fn message_box_a(
     // SAFETY: arguments passed through unchanged.
     unsafe { wm::MessageBoxA(hwnd as _, text, caption, kind) }
 }
+
+pub const WM_MOUSEMOVE: u32 = 0x200;
+pub const WM_LBUTTONDOWN: u32 = 0x201;
+pub const WM_LBUTTONUP: u32 = 0x202;
+pub const MK_LBUTTON: usize = 0x1;
+
+/// Posts a mouse message at client position (x, y) to the game's window:
+/// its menus follow the window's mouse messages, which a hidden window
+/// never gets from Windows.
+pub fn post_mouse(message: u32, buttons: usize, x: i32, y: i32) {
+    let Some(&hwnd) = GAME_WINDOWS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .first()
+    else {
+        return;
+    };
+    let lparam = ((y & 0xFFFF) << 16) | (x & 0xFFFF);
+    // SAFETY: posting to a window of this process.
+    unsafe { wm::PostMessageA(hwnd as _, message, buttons, lparam as isize) };
+}
+
+/// Puts the menus' own arrow at game pixel `target`; `origin` is the menu
+/// area's corner. The game adds each `WM_MOUSEMOVE`'s distance from
+/// (320, 240) to the arrow and clamps it to the menu area: a far move first
+/// parks the arrow at the corner, so the second lands exactly.
+pub fn menu_point_to(origin: (i32, i32), target: (i32, i32)) {
+    use super::tweaks::MENU_CURSOR_HOME as HOME;
+    post_mouse(
+        WM_MOUSEMOVE,
+        0,
+        HOME.0.saturating_sub(20_000),
+        HOME.1.saturating_sub(20_000),
+    );
+    post_mouse(
+        WM_MOUSEMOVE,
+        0,
+        HOME.0.saturating_add(target.0.saturating_sub(origin.0)),
+        HOME.1.saturating_add(target.1.saturating_sub(origin.1)),
+    );
+}

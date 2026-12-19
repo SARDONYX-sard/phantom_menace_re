@@ -110,3 +110,38 @@ pub fn game_uses_mouse() -> Option<bool> {
     }
     Some(on)
 }
+
+/// The game's current message handler (its window procedure calls it).
+const MESSAGE_HANDLER: u32 = 0x0086_47C8;
+/// The menu screens' message handler: it moves the menus' own arrow by
+/// each `WM_MOUSEMOVE`'s distance from (320, 240), then puts the cursor
+/// back there, and clicks at the arrow on `WM_LBUTTONDOWN`/`UP`.
+const MENU_HANDLER: u32 = 0x0046_08D4;
+/// Top-left corner of the 640x480 menu area on the game's screen.
+const MENU_ORIGIN: u32 = 0x006D_2418;
+
+/// The point `WM_MOUSEMOVE` distances are measured from.
+pub const MENU_CURSOR_HOME: (i32, i32) = (320, 240);
+/// The menus' size in game pixels.
+pub const MENU_SIZE: (i32, i32) = (640, 480);
+
+/// The menu area's corner on the game's screen while a menu with an arrow
+/// is up (title load screen, the in-game Esc menu and so on).
+pub fn menu_pointer_origin() -> Option<(i32, i32)> {
+    let base = BASE.load(Ordering::Relaxed);
+    if base == 0 {
+        return None;
+    }
+    let at = |va: u32| base.wrapping_add(va.wrapping_sub(PREFERRED_BASE)) as usize;
+    // SAFETY: `write` verified the image at `base`; these are dwords in its
+    // data section.
+    unsafe {
+        let handler = std::ptr::read_volatile(at(MESSAGE_HANDLER) as *const u32);
+        if handler != at(MENU_HANDLER) as u32 {
+            return None;
+        }
+        let x = std::ptr::read_volatile(at(MENU_ORIGIN) as *const i32);
+        let y = std::ptr::read_volatile(at(MENU_ORIGIN.wrapping_add(4)) as *const i32);
+        Some((x, y))
+    }
+}
