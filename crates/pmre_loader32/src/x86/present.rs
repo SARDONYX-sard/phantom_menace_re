@@ -46,13 +46,71 @@ fn request_repaint(shared: &Shared) {
     }
 }
 
+/// Asks the window to draw again soon.
+pub fn wake_window() {
+    request_repaint(&lock());
+}
+
 /// Called once by the window so publishers can wake it.
 pub fn set_repaint_context(ctx: eframe::egui::Context) {
     lock().repaint = Some(ctx);
 }
 
+/// Where game-thread time goes, logged every few seconds.
+pub mod perf {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::Instant;
+
+    pub static RASTER_NS: AtomicU64 = AtomicU64::new(0);
+    pub static CLEAR_NS: AtomicU64 = AtomicU64::new(0);
+    pub static PRESENT_NS: AtomicU64 = AtomicU64::new(0);
+    pub static DRAWS: AtomicU64 = AtomicU64::new(0);
+    pub static FILL_NS: AtomicU64 = AtomicU64::new(0);
+    /// The thread that rasterizes (set on the first draw).
+    pub static DRAW_THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    pub static TRIS: AtomicU64 = AtomicU64::new(0);
+    pub static BOX_PX: AtomicU64 = AtomicU64::new(0);
+    pub static IN_PX: AtomicU64 = AtomicU64::new(0);
+
+    static WINDOW: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
+
+    pub fn add(counter: &AtomicU64, since: Instant) {
+        let ns = u64::try_from(since.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        counter.fetch_add(ns, Ordering::Relaxed);
+    }
+
+    /// Called per published frame; logs a summary every 5 seconds.
+    pub(super) fn frame(serial: u64) {
+        let mut window = WINDOW.lock().unwrap_or_else(|e| e.into_inner());
+        let (since, first) = *window.get_or_insert((Instant::now(), serial));
+        let elapsed = since.elapsed().as_secs_f64();
+        if elapsed < 5.0 {
+            return;
+        }
+        let frames = serial.saturating_sub(first).max(1);
+        let per = |c: &AtomicU64| c.swap(0, Ordering::Relaxed).checked_div(frames).unwrap_or(0);
+        let ms = |c: &AtomicU64| c.swap(0, Ordering::Relaxed) as f64 / 1e6 / frames as f64;
+        super::super::log::log!(
+            "perf: {:.1} fps, per frame: raster {:.1} ms (fill {:.1}), clear {:.1} ms, present {:.1} ms, {} draws, {} tris, {} box px, {} inside px",
+            frames as f64 / elapsed,
+            ms(&RASTER_NS),
+            ms(&FILL_NS),
+            ms(&CLEAR_NS),
+            ms(&PRESENT_NS),
+            per(&DRAWS),
+            per(&TRIS),
+            per(&BOX_PX),
+            per(&IN_PX)
+        );
+        *window = Some((Instant::now(), serial));
+    }
+}
+
 /// Publishes a frame (game thread).
 pub fn publish(frame: Frame) {
+    let serial = FRAME_SERIAL.load(Ordering::Relaxed);
+    perf::frame(serial);
     let mut shared = lock();
     shared.frame = Some(frame);
     FRAME_SERIAL.fetch_add(1, Ordering::Release);

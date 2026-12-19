@@ -127,3 +127,103 @@ pub unsafe extern "system" fn set_foreground_window(hwnd: usize) -> i32 {
     // SAFETY: argument passed through unchanged.
     unsafe { wm::SetForegroundWindow(hwnd as _) }
 }
+
+const GWL_STYLE: i32 = -16;
+const GWL_EXSTYLE: i32 = -20;
+
+/// Restyling a game window must not make it visible or topmost (the game
+/// sets `WS_VISIBLE | WS_POPUP` after creating its window).
+pub unsafe extern "system" fn set_window_long_a(hwnd: usize, index: i32, value: i32) -> i32 {
+    let value = if is_game_window(hwnd) {
+        match index {
+            GWL_STYLE => (value as u32 & !WS_VISIBLE) as i32,
+            GWL_EXSTYLE => (value as u32 & !WS_EX_TOPMOST) as i32,
+            _ => value,
+        }
+    } else {
+        value
+    };
+    // SAFETY: arguments passed through with the visibility bits cleared.
+    unsafe { wm::SetWindowLongA(hwnd as _, index, value) }
+}
+
+/// The hidden game window never takes the mouse, focus or activation.
+pub unsafe extern "system" fn set_capture(hwnd: usize) -> usize {
+    if is_game_window(hwnd) {
+        return 0;
+    }
+    // SAFETY: argument passed through unchanged.
+    unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::SetCapture(hwnd as _) as usize }
+}
+
+pub unsafe extern "system" fn set_focus(hwnd: usize) -> usize {
+    if is_game_window(hwnd) {
+        return 0;
+    }
+    // SAFETY: argument passed through unchanged.
+    unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus(hwnd as _) as usize }
+}
+
+pub unsafe extern "system" fn set_active_window(hwnd: usize) -> usize {
+    if is_game_window(hwnd) {
+        return 0;
+    }
+    // SAFETY: argument passed through unchanged.
+    unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::SetActiveWindow(hwnd as _) as usize }
+}
+
+pub unsafe extern "system" fn bring_window_to_top(hwnd: usize) -> i32 {
+    if is_game_window(hwnd) {
+        return 1;
+    }
+    // SAFETY: argument passed through unchanged.
+    unsafe { wm::BringWindowToTop(hwnd as _) }
+}
+
+/// Sends a key press or release to the game's windows as window messages
+/// (`WM_KEYDOWN`/`WM_KEYUP`); the game reads some keys, such as Enter in
+/// its menus, from its window instead of DirectInput.
+pub fn post_key(dik: u8, down: bool) {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VSC_TO_VK_EX, MapVirtualKeyA};
+    let extended = dik & 0x80 != 0;
+    let scan = u32::from(dik & 0x7F);
+    let code = if extended { 0xE000 | scan } else { scan };
+    // SAFETY: plain Win32 call.
+    let vk = unsafe { MapVirtualKeyA(code, MAPVK_VSC_TO_VK_EX) };
+    if vk == 0 {
+        return;
+    }
+    let mut lparam = 1 | (scan << 16);
+    if extended {
+        lparam |= 1 << 24;
+    }
+    if !down {
+        lparam |= 0xC000_0000;
+    }
+    let message = if down { wm::WM_KEYDOWN } else { wm::WM_KEYUP };
+    let windows = GAME_WINDOWS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    for hwnd in windows {
+        // SAFETY: posting to a window of this process.
+        unsafe { wm::PostMessageA(hwnd as _, message, vk as usize, lparam as isize) };
+    }
+}
+
+/// Set for background (`--hidden`) runs: message boxes are logged and
+/// answered with OK instead of being shown.
+pub static QUIET_DIALOGS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub unsafe extern "system" fn message_box_a(
+    hwnd: usize,
+    text: *const u8,
+    caption: *const u8,
+    kind: u32,
+) -> i32 {
+    // SAFETY: C strings from the game (null allowed).
+    let read = |p: *const u8| unsafe { text::cstr(p) }.map(text::decode).unwrap_or_default();
+    log!("MessageBoxA({:?}, {:?}, {kind:#x})", read(caption), read(text));
+    if QUIET_DIALOGS.load(std::sync::atomic::Ordering::Relaxed) {
+        return 1; // IDOK
+    }
+    // SAFETY: arguments passed through unchanged.
+    unsafe { wm::MessageBoxA(hwnd as _, text, caption, kind) }
+}

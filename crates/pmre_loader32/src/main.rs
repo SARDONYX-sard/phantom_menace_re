@@ -9,6 +9,11 @@
 //!
 //! usage: `cargo run32 -- --iso <image> [--data <dir>] [-- <game args>]`
 
+// A GUI program: no console window of its own pops up (and takes focus)
+// when it is started from a program without a console. Run from a
+// terminal it attaches to that console for its log echo.
+#![windows_subsystem = "windows"]
+
 #[cfg(all(windows, target_arch = "x86"))]
 mod x86;
 

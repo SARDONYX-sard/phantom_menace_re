@@ -21,8 +21,10 @@ mod input;
 mod log;
 mod modules;
 mod present;
+mod profile;
 mod raster;
 mod registry;
+mod script;
 mod settings;
 mod state;
 mod stubs;
@@ -53,6 +55,10 @@ const WMAIN_SIZE: u32 = 0x004D_1000;
 struct Args {
     /// Show a generated image instead of starting the game (renderer check).
     test_pattern: bool,
+    /// Automation script (timed key presses, frame dumps).
+    script: Option<PathBuf>,
+    /// Keep the window hidden (for scripted runs in the background).
+    hidden: bool,
     iso: PathBuf,
     data: PathBuf,
     game_args: Vec<String>,
@@ -63,11 +69,15 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     let mut data = None;
     let mut game_args = Vec::new();
     let mut test_pattern = false;
+    let mut script = None;
+    let mut hidden = false;
     let mut raw = std::env::args().skip(1);
     while let Some(arg) = raw.next() {
         match arg.as_str() {
             "--iso" => iso = Some(PathBuf::from(raw.next().ok_or("--iso needs a path")?)),
             "--test-pattern" => test_pattern = true,
+            "--script" => script = Some(PathBuf::from(raw.next().ok_or("--script needs a path")?)),
+            "--hidden" => hidden = true,
             "--data" => data = Some(PathBuf::from(raw.next().ok_or("--data needs a path")?)),
             "--" => {
                 game_args.extend(raw.by_ref());
@@ -85,6 +95,8 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     };
     Ok(Args {
         test_pattern,
+        script,
+        hidden,
         iso,
         data,
         game_args,
@@ -92,6 +104,12 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
 }
 
 pub fn run() -> Result<(), Box<dyn Error>> {
+    // SAFETY: plain Win32 call; failing just means there is no terminal.
+    unsafe {
+        windows_sys::Win32::System::Console::AttachConsole(
+            windows_sys::Win32::System::Console::ATTACH_PARENT_PROCESS,
+        )
+    };
     // Keep WMAIN.EXE's preferred range free until it is mapped, so later
     // large allocations (the expanded BIG.LAB, the renderer) cannot take it.
     let reservation = modules::reserve(WMAIN_BASE, WMAIN_SIZE);
@@ -107,9 +125,17 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     log!("image: {}", args.iso.display());
     log!("data directory (saves, settings, logs): {}", data.display());
     let settings = settings::load(&data);
-    dsound::set_master(settings.volume);
+    // Scripted runs are tests: they stay silent.
+    let scripted = args.script.is_some();
+    dsound::set_master(settings.volume, settings.muted || scripted);
+    if let Some(script) = &args.script {
+        script::start(script)?;
+    }
+    let hidden = args.hidden;
+    window::QUIET_DIALOGS.store(hidden, std::sync::atomic::Ordering::Relaxed);
     veh::install();
     gamepad::start();
+    profile::start();
 
     std::thread::Builder::new()
         .name("game".into())
@@ -127,17 +153,27 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             }
         })?;
 
+    let mut viewport = eframe::egui::ViewportBuilder::default();
+    if hidden {
+        // Off screen, out of the taskbar and never activated, but still
+        // drawing, so scripted runs can take window screenshots without
+        // disturbing the desktop.
+        viewport = viewport
+            .with_position([-32000.0, -32000.0])
+            .with_taskbar(false);
+    }
     let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
+        viewport: viewport
             .with_title("The Phantom Menace")
-            .with_inner_size([1024.0, 800.0]),
+            .with_inner_size([1024.0, 800.0])
+            .with_active(!hidden),
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
     };
     eframe::run_native(
         "phantom_menace_re",
         options,
-        Box::new(|cc| Ok(Box::new(app::LoaderApp::new(cc, settings)))),
+        Box::new(|cc| Ok(Box::new(app::LoaderApp::new(cc, settings, scripted)))),
     )
     .map_err(|e| format!("window: {e}"))?;
     log!("window closed");

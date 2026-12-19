@@ -7,8 +7,8 @@
 //! loader's master attenuation. `GetVolume` reports the game's value back,
 //! so the game never sees the difference.
 
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{LazyLock, Mutex};
 
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryA};
@@ -27,7 +27,9 @@ const DS_DUPLICATE_SOUND_BUFFER: usize = 5;
 const DS_METHODS: usize = 12; // IDirectSound8
 const BUF_RELEASE: usize = 2;
 const BUF_GET_VOLUME: usize = 6;
+const BUF_GET_FORMAT: usize = 5;
 const BUF_SET_VOLUME: usize = 15;
+const BUF_UNLOCK: usize = 19;
 const BUF_METHODS: usize = 24; // IDirectSoundBuffer8
 
 /// Master volume in percent (0-100).
@@ -55,15 +57,26 @@ type DuplicateFn = unsafe extern "system" fn(u32, u32, u32) -> u32;
 type ReleaseFn = unsafe extern "system" fn(u32) -> u32;
 type GetVolumeFn = unsafe extern "system" fn(u32, u32) -> u32;
 type SetVolumeFn = unsafe extern "system" fn(u32, i32) -> u32;
+type GetFormatFn = unsafe extern "system" fn(u32, u32, u32, u32) -> u32;
+type UnlockFn = unsafe extern "system" fn(u32, u32, u32, u32, u32) -> u32;
+
+/// Primary buffers the game writes to directly (they have no volume
+/// control, so their samples are scaled as they are unlocked).
+static PRIMARIES: LazyLock<Mutex<HashSet<u32>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+
+/// Whether all sound is muted.
+static MUTED: AtomicBool = AtomicBool::new(false);
 
 pub fn master() -> u32 {
     MASTER.load(Ordering::Relaxed)
 }
 
-/// Sets the master volume and applies it to every live buffer.
-pub fn set_master(percent: u32) {
+/// Sets the master volume and mute and applies them to every live buffer.
+pub fn set_master(percent: u32, muted: bool) {
     let percent = percent.min(100);
-    if MASTER.swap(percent, Ordering::Relaxed) == percent {
+    let old_percent = MASTER.swap(percent, Ordering::Relaxed);
+    let old_muted = MUTED.swap(muted, Ordering::Relaxed);
+    if old_percent == percent && old_muted == muted {
         return;
     }
     let buffers = BUFFERS.lock().unwrap_or_else(|e| e.into_inner());
@@ -75,10 +88,12 @@ pub fn set_master(percent: u32) {
 /// Master attenuation in hundredths of a decibel.
 fn attenuation() -> i32 {
     let percent = master();
-    if percent == 0 {
+    if percent == 0 || MUTED.load(Ordering::Relaxed) {
         return DSBVOLUME_MIN;
     }
-    let db100 = 2000.0 * (f64::from(percent) / 100.0).log10();
+    // Amplitude follows the square of the slider, closer to how loudness
+    // is heard than a linear amplitude (30% is about -21 dB).
+    let db100 = 4000.0 * (f64::from(percent) / 100.0).log10();
     db100.round().max(f64::from(DSBVOLUME_MIN)) as i32
 }
 
@@ -132,10 +147,11 @@ fn apply(buffer: u32, volume: i32) {
     };
     let total = volume.saturating_add(attenuation()).max(DSBVOLUME_MIN);
     // SAFETY: the original SetVolume of a live buffer.
-    unsafe { std::mem::transmute::<usize, SetVolumeFn>(set)(buffer, total) };
+    let hr = unsafe { std::mem::transmute::<usize, SetVolumeFn>(set)(buffer, total) };
+    super::com::trace!("dsound: buffer {buffer:#x} volume {volume} -> {total} ({hr:#x})");
 }
 
-fn track(buffer: u32) {
+fn patch_buffer(buffer: u32) {
     patch(
         buffer,
         BUF_METHODS,
@@ -143,8 +159,13 @@ fn track(buffer: u32) {
             (BUF_RELEASE, buffer_release as *const () as usize),
             (BUF_GET_VOLUME, buffer_get_volume as *const () as usize),
             (BUF_SET_VOLUME, buffer_set_volume as *const () as usize),
+            (BUF_UNLOCK, buffer_unlock as *const () as usize),
         ],
     );
+}
+
+fn track(buffer: u32) {
+    patch_buffer(buffer);
     BUFFERS
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -206,9 +227,18 @@ unsafe extern "system" fn create_sound_buffer(this: u32, desc: u32, out: u32, ou
     }
     // SAFETY: the original method with a valid descriptor copy.
     let hr = unsafe { f(this, copy.as_ptr() as u32, out, outer) };
-    if hr == 0 && secondary && out != 0 {
+    if hr == 0 && out != 0 {
         // SAFETY: on success `out` holds the new buffer.
-        track(unsafe { rd(out as usize as *const u8, 0) });
+        let buffer = unsafe { rd(out as usize as *const u8, 0) };
+        if secondary {
+            track(buffer);
+        } else {
+            patch_buffer(buffer);
+            PRIMARIES
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(buffer);
+        }
     }
     hr
 }
@@ -248,12 +278,23 @@ unsafe extern "system" fn buffer_release(this: u32) -> u32 {
     let count = unsafe { std::mem::transmute::<usize, ReleaseFn>(f)(this) };
     if count == 0 {
         buffers.remove(&this);
+        PRIMARIES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&this);
     }
     count
 }
 
+fn is_primary(buffer: u32) -> bool {
+    PRIMARIES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains(&buffer)
+}
+
 unsafe extern "system" fn buffer_get_volume(this: u32, out: u32) -> u32 {
-    if out == 0 {
+    if out == 0 || is_primary(this) {
         let Some(f) = original(this, BUF_GET_VOLUME) else {
             return DSERR_GENERIC;
         };
@@ -272,6 +313,13 @@ unsafe extern "system" fn buffer_get_volume(this: u32, out: u32) -> u32 {
 }
 
 unsafe extern "system" fn buffer_set_volume(this: u32, volume: i32) -> u32 {
+    if is_primary(this) {
+        let Some(f) = original(this, BUF_SET_VOLUME) else {
+            return DSERR_GENERIC;
+        };
+        // SAFETY: the original method of a live object.
+        return unsafe { std::mem::transmute::<usize, SetVolumeFn>(f)(this, volume) };
+    }
     let volume = volume.clamp(DSBVOLUME_MIN, 0);
     BUFFERS
         .lock()
@@ -279,4 +327,69 @@ unsafe extern "system" fn buffer_set_volume(this: u32, volume: i32) -> u32 {
         .insert(this, volume);
     apply(this, volume);
     0
+}
+
+/// Scales what the game wrote into a primary buffer before it is played.
+unsafe extern "system" fn buffer_unlock(this: u32, p1: u32, n1: u32, p2: u32, n2: u32) -> u32 {
+    if is_primary(this) {
+        super::com::trace!("dsound: primary {this:#x} unlock {n1}+{n2} bytes");
+        let gain = if MUTED.load(Ordering::Relaxed) {
+            0.0
+        } else {
+            10f32.powf(attenuation() as f32 / 2000.0)
+        };
+        if gain < 0.999 {
+            // SAFETY: the game passes back the regions Lock gave it.
+            unsafe { scale_primary(this, gain, &[(p1, n1), (p2, n2)]) };
+        }
+    }
+    let Some(f) = original(this, BUF_UNLOCK) else {
+        return DSERR_GENERIC;
+    };
+    // SAFETY: the original method of a live object.
+    unsafe { std::mem::transmute::<usize, UnlockFn>(f)(this, p1, n1, p2, n2) }
+}
+
+/// # Safety
+/// Each region must be writable memory of the buffer.
+unsafe fn scale_primary(buffer: u32, gain: f32, regions: &[(u32, u32)]) {
+    let Some(get_format) = original(buffer, BUF_GET_FORMAT) else {
+        return;
+    };
+    let mut format = [0u8; 64];
+    // SAFETY: GetFormat writes at most the given size.
+    let hr = unsafe {
+        std::mem::transmute::<usize, GetFormatFn>(get_format)(
+            buffer,
+            format.as_mut_ptr() as u32,
+            format.len() as u32,
+            0,
+        )
+    };
+    if hr != 0 {
+        return;
+    }
+    let bits = u16::from_le_bytes([format[14], format[15]]);
+    for &(ptr, len) in regions {
+        if ptr == 0 || len == 0 {
+            continue;
+        }
+        // SAFETY: per the contract above.
+        let bytes = unsafe { std::slice::from_raw_parts_mut(ptr as usize as *mut u8, len as usize) };
+        match bits {
+            16 => {
+                for sample in bytes.as_chunks_mut::<2>().0 {
+                    let v = f32::from(i16::from_le_bytes(*sample)) * gain;
+                    *sample = (v as i16).to_le_bytes();
+                }
+            }
+            8 => {
+                for sample in bytes.iter_mut() {
+                    let v = (f32::from(*sample) - 128.0) * gain + 128.0;
+                    *sample = v as u8;
+                }
+            }
+            _ => {}
+        }
+    }
 }

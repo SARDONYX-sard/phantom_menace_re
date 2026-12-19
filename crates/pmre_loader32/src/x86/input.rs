@@ -81,6 +81,7 @@ impl State {
         let slot = &mut self.keys[usize::from(dik)];
         if *slot != down {
             *slot = down;
+            super::window::post_key(dik, down);
             self.push(
                 Device::Keyboard,
                 u32::from(dik),
@@ -88,6 +89,11 @@ impl State {
             );
         }
     }
+}
+
+/// Presses or releases a key from an automation script.
+pub fn inject_key(dik: u8, down: bool) {
+    lock().key(dik, down);
 }
 
 /// The keyboard as `GetDeviceState` reports it: 0x80 for keys held down.

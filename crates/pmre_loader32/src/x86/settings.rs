@@ -12,6 +12,7 @@ static PATH: OnceLock<PathBuf> = OnceLock::new();
 pub struct Settings {
     /// Master volume in percent.
     pub volume: u32,
+    pub muted: bool,
     pub show_fps: bool,
 }
 
@@ -19,6 +20,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             volume: 30,
+            muted: false,
             show_fps: true,
         }
     }
@@ -41,6 +43,7 @@ pub fn load(data: &Path) -> Settings {
                     settings.volume = v.min(100);
                 }
             }
+            "muted" => settings.muted = value.trim() == "1",
             "show_fps" => settings.show_fps = value.trim() == "1",
             _ => {}
         }
@@ -53,8 +56,9 @@ pub fn save(settings: &Settings) {
         return;
     };
     let text = format!(
-        "volume={}\nshow_fps={}\n",
+        "volume={}\nmuted={}\nshow_fps={}\n",
         settings.volume,
+        u8::from(settings.muted),
         u8::from(settings.show_fps)
     );
     if let Err(e) = std::fs::write(path, text) {

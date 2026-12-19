@@ -55,7 +55,20 @@ pub const IID_DIRECT3D3: Guid = Guid::new(
 
 /// Display modes offered to the game. They are never applied to the real
 /// display: the window scales whatever the game draws.
-const MODES: [(u32, u32); 3] = [(640, 480), (800, 600), (1024, 768)];
+const MODES: [(u32, u32); 12] = [
+    (640, 480),
+    (800, 600),
+    (1024, 768),
+    (1152, 864),
+    (1280, 960),
+    (1280, 1024),
+    (1600, 1200),
+    (1920, 1080),
+    (1920, 1200),
+    (2560, 1440),
+    (2560, 1600),
+    (3840, 2160),
+];
 const VIDEO_MEMORY: u32 = 64 << 20;
 
 // DDCAPS.

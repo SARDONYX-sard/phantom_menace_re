@@ -15,10 +15,12 @@ pub struct LoaderApp {
     fps_window: (std::time::Instant, u64),
     fps: f64,
     settings: Settings,
+    /// Input comes from an automation script, not the window.
+    scripted: bool,
 }
 
 impl LoaderApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, settings: Settings) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, settings: Settings, scripted: bool) -> Self {
         present::set_repaint_context(cc.egui_ctx.clone());
         let backend = cc
             .wgpu_render_state
@@ -34,6 +36,7 @@ impl LoaderApp {
             fps_window: (std::time::Instant::now(), 0),
             fps: 0.0,
             settings,
+            scripted,
         }
     }
 
@@ -57,11 +60,30 @@ impl LoaderApp {
     }
 }
 
+impl LoaderApp {
+    /// Takes window screenshots an automation script asked for.
+    fn window_screenshots(&self, ctx: &egui::Context) {
+        let Some(path) = super::script::take_gui_request() else {
+            return;
+        };
+        ctx.request_screenshot(move |image| {
+            let rgba: Vec<u8> = image.pixels().iter().flat_map(|c| c.to_array()).collect();
+            let [w, h] = image.resolution();
+            if let Err(e) = super::script::write_png(&path, w, h, &rgba) {
+                super::log::log!("script: gui {}: {e}", path.display());
+            }
+        });
+    }
+}
+
 impl eframe::App for LoaderApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let focused = ctx.input(|i| i.focused);
-        super::input::feed(&ctx, focused);
+        if !self.scripted {
+            super::input::feed(&ctx, focused);
+        }
+        self.window_screenshots(&ctx);
         self.update_texture(&ctx);
         let state = present::state();
         let (since, first) = self.fps_window;
@@ -91,10 +113,15 @@ impl eframe::App for LoaderApp {
                     }
                 }
                 ui.separator();
-                ui.label("Volume");
-                ui.add(egui::Slider::new(&mut self.settings.volume, 0..=100).suffix("%"));
-                if self.settings != before {
-                    dsound::set_master(self.settings.volume);
+                ui.checkbox(&mut self.settings.muted, "Mute");
+                ui.add_enabled(
+                    !self.settings.muted,
+                    egui::Slider::new(&mut self.settings.volume, 0..=100)
+                        .text("Volume")
+                        .suffix("%"),
+                );
+                if self.settings != before && !self.scripted {
+                    dsound::set_master(self.settings.volume, self.settings.muted);
                     settings::save(&self.settings);
                 }
             });

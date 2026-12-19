@@ -400,6 +400,32 @@ impl SurfaceState {
         }
         let channels = [Channel::new(f.r), Channel::new(f.g), Channel::new(f.b)];
         let bytes = f.bytes();
+        if bytes == 2 {
+            // 16-bit: one table lookup per pixel.
+            type Table = (PixelFormat, Box<[[u8; 4]]>);
+            static LUT: Mutex<Option<Table>> = Mutex::new(None);
+            let mut lut = LUT.lock().unwrap_or_else(|e| e.into_inner());
+            if lut.as_ref().is_none_or(|(format, _)| *format != f) {
+                let table = (0..=u32::from(u16::MAX))
+                    .map(|v| {
+                        [
+                            channels[0].expand(v),
+                            channels[1].expand(v),
+                            channels[2].expand(v),
+                            255,
+                        ]
+                    })
+                    .collect();
+                *lut = Some((f, table));
+            }
+            let table = lut.as_ref().map(|(_, t)| t).expect("just filled");
+            for row in self.pixels.chunks(pitch).take(h) {
+                for px in row.as_chunks::<2>().0.iter().take(w) {
+                    out.extend_from_slice(&table[usize::from(u16::from_le_bytes(*px))]);
+                }
+            }
+            return out;
+        }
         for row in self.pixels.chunks(pitch).take(h) {
             for px in row.chunks_exact(bytes).take(w) {
                 let v = read_px(px);
@@ -460,10 +486,13 @@ fn write_px(px: &mut [u8], v: u32) {
 
 /// Publishes the primary surface to the window.
 fn present_state(state: &SurfaceState) {
+    let start = std::time::Instant::now();
+    let rgba = state.to_rgba();
+    present::perf::add(&present::perf::PRESENT_NS, start);
     present::publish(present::Frame {
         width: state.width as usize,
         height: state.height as usize,
-        rgba: state.to_rgba(),
+        rgba,
     });
 }
 

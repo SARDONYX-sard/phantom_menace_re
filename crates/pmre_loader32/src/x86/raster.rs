@@ -15,6 +15,7 @@
 
 use super::com::{ComRef, trace};
 use super::d3d::{DeviceState, ViewportState};
+use super::present::perf;
 use super::surface::{
     DDPF_ALPHAPIXELS, DDPF_PALETTEINDEXED8, DDSCAPS_ZBUFFER, Surface, SurfaceState,
 };
@@ -202,6 +203,18 @@ struct Pipeline<'a> {
 
 /// Draws a primitive list. `indices` selects vertices when given.
 pub fn draw(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Option<&[u16]>) {
+    if perf::DRAW_THREAD.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+        // SAFETY: no preconditions.
+        let id = unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() };
+        perf::DRAW_THREAD.store(id, std::sync::atomic::Ordering::Relaxed);
+    }
+    let start = std::time::Instant::now();
+    draw_inner(state, prim, fvf, data, indices);
+    perf::add(&perf::RASTER_NS, start);
+    perf::DRAWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn draw_inner(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Option<&[u16]>) {
     let layout = Layout::new(fvf);
     if layout.stride == 0 {
         return;
@@ -315,7 +328,29 @@ pub fn draw(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Opti
         .cloned();
     let mut target_state = target.get().inner.lock();
     let mut z_state = zbuffer.as_ref().map(|z| z.get().inner.lock());
+    let codec = Codec::new(&target_state);
+    let z_format = z_state.as_deref().map_or((2, 65535.0), |zb| {
+        let bytes = zb.format.bytes();
+        let max = if bytes >= 4 {
+            u32::MAX as f32
+        } else {
+            ((1u64 << (bytes * 8)) - 1) as f32
+        };
+        (bytes, max)
+    });
+    let bounds = {
+        let vp = &pipeline.viewport;
+        let right = (vp.x.saturating_add(vp.width)).min(target_state.width) as i32;
+        let bottom = (vp.y.saturating_add(vp.height)).min(target_state.height) as i32;
+        ((vp.x as i32).max(0), (vp.y as i32).max(0), right, bottom)
+    };
     let mut ctx = RasterContext {
+        bounds,
+        target_lut: (codec.bytes == 2).then(|| lut16(&codec)),
+        codec,
+        z_format,
+        tfactor: unpack_color(state.render_states[RS_TEXTUREFACTOR]),
+        fog_color: unpack_color(state.render_states[RS_FOGCOLOR]),
         pipe: &pipeline,
         target: &mut target_state,
         zbuf: z_state.as_deref_mut(),
@@ -351,6 +386,7 @@ pub fn draw(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Opti
         }
     };
 
+    let fill_start = std::time::Instant::now();
     for tri in &triangles {
         if layout.rhw {
             ctx.triangle(&tri.map(|v| project(&v)));
@@ -365,6 +401,7 @@ pub fn draw(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Opti
             ]);
         }
     }
+    perf::add(&perf::FILL_NS, fill_start);
     for line in &lines {
         if !layout.rhw && line.iter().any(|v| v.pos[2] < 0.0) {
             continue;
@@ -494,6 +531,37 @@ fn store(pixels: &mut [u8], off: usize, bytes: usize, v: u32) {
     }
 }
 
+/// 16-bit pixel value -> RGBA8 (red in the low byte), per channel layout.
+fn lut16(codec: &Codec) -> std::sync::Arc<[u32]> {
+    type Key = [(u32, u32); 4];
+    static CACHE: std::sync::Mutex<Vec<(Key, std::sync::Arc<[u32]>)>> =
+        std::sync::Mutex::new(Vec::new());
+    let key: Key = codec.rgba.map(|c| (c.shift, c.max));
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, table)) = cache.iter().find(|(k, _)| *k == key) {
+        return table.clone();
+    }
+    let table: std::sync::Arc<[u32]> = (0..=u32::from(u16::MAX))
+        .map(|v| {
+            let c = codec.decode(v);
+            let b = c.map(|x| (x * 255.0 + 0.5) as u32);
+            b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24)
+        })
+        .collect();
+    cache.push((key, table.clone()));
+    table
+}
+
+fn rgba8_to_f32(c: u32) -> [f32; 4] {
+    const K: f32 = 1.0 / 255.0;
+    [
+        (c & 0xFF) as f32 * K,
+        ((c >> 8) & 0xFF) as f32 * K,
+        ((c >> 16) & 0xFF) as f32 * K,
+        (c >> 24) as f32 * K,
+    ]
+}
+
 /// A texture ready for sampling.
 struct TexView<'a> {
     pixels: &'a [u8],
@@ -502,18 +570,22 @@ struct TexView<'a> {
     height: usize,
     codec: Codec,
     palette: Option<[u32; 256]>,
+    /// Decoding table for 16-bit formats.
+    lut: Option<std::sync::Arc<[u32]>>,
     key: Option<(u32, u32)>,
 }
 
 impl<'a> TexView<'a> {
     fn new(state: &'a SurfaceState) -> TexView<'a> {
         let indexed = state.format.flags & DDPF_PALETTEINDEXED8 != 0;
+        let codec = Codec::new(state);
         TexView {
+            lut: (!indexed && codec.bytes == 2).then(|| lut16(&codec)),
             pixels: &state.pixels,
             pitch: state.pitch as usize,
             width: state.width.max(1) as usize,
             height: state.height.max(1) as usize,
-            codec: Codec::new(state),
+            codec,
             palette: indexed.then(|| {
                 state
                     .palette
@@ -527,11 +599,16 @@ impl<'a> TexView<'a> {
 
     /// One texel and whether it matches the colour key.
     fn texel(&self, x: usize, y: usize) -> ([f32; 4], bool) {
-        let raw = load(
-            self.pixels,
-            y * self.pitch + x * self.codec.bytes,
-            self.codec.bytes,
-        );
+        let off = y * self.pitch + x * self.codec.bytes;
+        if let Some(lut) = &self.lut {
+            let raw = match self.pixels.get(off..off + 2) {
+                Some(b) => u32::from(u16::from_le_bytes([b[0], b[1]])),
+                None => 0,
+            };
+            let keyed = self.key.is_some_and(|(lo, hi)| (lo..=hi).contains(&raw));
+            return (rgba8_to_f32(lut[raw as usize]), keyed);
+        }
+        let raw = load(self.pixels, off, self.codec.bytes);
         let keyed = self.key.is_some_and(|(lo, hi)| (lo..=hi).contains(&raw));
         let color = match &self.palette {
             Some(p) => {
@@ -548,8 +625,10 @@ impl<'a> TexView<'a> {
         (color, keyed)
     }
 
-    fn wrap(coord: i64, size: usize, mode: u32) -> usize {
-        let size_i = size as i64;
+    /// Applies the addressing mode. 32-bit arithmetic only: 64-bit
+    /// division is a library call on x86.
+    fn wrap(coord: i32, size: usize, mode: u32) -> usize {
+        let size_i = size as i32;
         match mode {
             // MIRROR
             2 => {
@@ -563,6 +642,7 @@ impl<'a> TexView<'a> {
             // CLAMP, BORDER
             3 | 4 => coord.clamp(0, size_i - 1) as usize,
             // WRAP
+            _ if size.is_power_of_two() => (coord & (size_i - 1)) as usize,
             _ => coord.rem_euclid(size_i) as usize,
         }
     }
@@ -573,20 +653,20 @@ impl<'a> TexView<'a> {
         let fv = uv[1] * self.height as f32;
         let linear = stage[TSS_MAGFILTER] >= 2 || stage[TSS_MINFILTER] >= 2;
         if !linear {
-            let x = Self::wrap(fu.floor() as i64, self.width, mu);
-            let y = Self::wrap(fv.floor() as i64, self.height, mv);
+            let x = Self::wrap(fu.floor() as i32, self.width, mu);
+            let y = Self::wrap(fv.floor() as i32, self.height, mv);
             return self.texel(x, y);
         }
         let (fu, fv) = (fu - 0.5, fv - 0.5);
         let (x0, y0) = (fu.floor(), fv.floor());
         let (tx, ty) = (fu - x0, fv - y0);
         let xs = [
-            Self::wrap(x0 as i64, self.width, mu),
-            Self::wrap(x0 as i64 + 1, self.width, mu),
+            Self::wrap(x0 as i32, self.width, mu),
+            Self::wrap((x0 as i32).wrapping_add(1), self.width, mu),
         ];
         let ys = [
-            Self::wrap(y0 as i64, self.height, mv),
-            Self::wrap(y0 as i64 + 1, self.height, mv),
+            Self::wrap(y0 as i32, self.height, mv),
+            Self::wrap((y0 as i32).wrapping_add(1), self.height, mv),
         ];
         let mut acc = [0f32; 4];
         let mut keyed_weight = 0.0;
@@ -617,6 +697,14 @@ struct RasterContext<'a, 'b> {
     target: &'a mut SurfaceState,
     zbuf: Option<&'a mut SurfaceState>,
     textures: [Option<&'a TexView<'b>>; 2],
+    /// Per-draw constants.
+    bounds: (i32, i32, i32, i32),
+    codec: Codec,
+    target_lut: Option<std::sync::Arc<[u32]>>,
+    /// Z-buffer bytes per pixel and largest value.
+    z_format: (usize, f32),
+    tfactor: [f32; 4],
+    fog_color: [f32; 4],
 }
 
 fn compare(func: u32, value: f32, reference: f32) -> bool {
@@ -654,12 +742,7 @@ fn blend_factor(f: u32, src: [f32; 4], dst: [f32; 4]) -> [f32; 4] {
 
 impl RasterContext<'_, '_> {
     fn bounds(&self) -> (i32, i32, i32, i32) {
-        let vp = &self.pipe.viewport;
-        let left = vp.x as i32;
-        let top = vp.y as i32;
-        let right = (vp.x.saturating_add(vp.width)).min(self.target.width) as i32;
-        let bottom = (vp.y.saturating_add(vp.height)).min(self.target.height) as i32;
-        (left.max(0), top.max(0), right, bottom)
+        self.bounds
     }
 
     fn triangle(&mut self, v: &[Vertex; 3]) {
@@ -676,6 +759,7 @@ impl RasterContext<'_, '_> {
         }
         let v = if area < 0.0 { [v[0], v[2], v[1]] } else { *v };
         let area = area.abs();
+        let inv_area = 1.0 / area;
         let flat = rs[RS_SHADEMODE] == 1;
 
         let (left, top, right, bottom) = self.bounds();
@@ -696,6 +780,13 @@ impl RasterContext<'_, '_> {
         if min_x > max_x || min_y > max_y {
             return;
         }
+        use std::sync::atomic::Ordering::Relaxed;
+        perf::TRIS.fetch_add(1, Relaxed);
+        perf::BOX_PX.fetch_add(
+            ((max_x - min_x + 1) as u64) * ((max_y - min_y + 1) as u64),
+            Relaxed,
+        );
+        let mut inside_px = 0u64;
         // Edge i is opposite vertex i.
         let edges = [(1, 2), (2, 0), (0, 1)].map(|(a, b)| {
             let (ax, ay, bx, by) = (v[a].x, v[a].y, v[b].x, v[b].y);
@@ -715,15 +806,17 @@ impl RasterContext<'_, '_> {
                         inside = false;
                         break;
                     }
-                    w[i] = e / area;
+                    w[i] = e * inv_area;
                 }
                 if !inside {
                     continue;
                 }
+                inside_px += 1;
                 let z = w[0] * v[0].z + w[1] * v[1].z + w[2] * v[2].z;
                 let one_over_w = w[0] * v[0].rhw + w[1] * v[1].rhw + w[2] * v[2].rhw;
                 let pw = if one_over_w.abs() > 1e-12 {
-                    [0, 1, 2].map(|i| w[i] * v[i].rhw / one_over_w)
+                    let inv = 1.0 / one_over_w;
+                    [0, 1, 2].map(|i| w[i] * v[i].rhw * inv)
                 } else {
                     w
                 };
@@ -758,6 +851,7 @@ impl RasterContext<'_, '_> {
                 self.pixel(px, py, z, &attr, one_over_w);
             }
         }
+        perf::IN_PX.fetch_add(inside_px, Relaxed);
     }
 
     fn line(&mut self, v: &[Vertex; 2]) {
@@ -791,13 +885,8 @@ impl RasterContext<'_, '_> {
         let z_enabled = rs[RS_ZENABLE] != 0;
         let mut z_slot = None;
         if let Some(zb) = self.zbuf.as_deref_mut().filter(|_| z_enabled) {
-            let bytes = zb.format.bytes();
+            let (bytes, max) = self.z_format;
             let off = uy * zb.pitch as usize + ux * bytes;
-            let max = if bytes >= 4 {
-                u32::MAX as f32
-            } else {
-                ((1u64 << (bytes * 8)) - 1) as f32
-            };
             let new = (z.clamp(0.0, 1.0) * max) as u32;
             let old = load(&zb.pixels, off, bytes);
             if !compare(rs[RS_ZFUNC], new as f32, old as f32) {
@@ -843,17 +932,21 @@ impl RasterContext<'_, '_> {
                 }
             }
             .clamp(0.0, 1.0);
-            let fc = unpack_color(rs[RS_FOGCOLOR]);
+            let fc = self.fog_color;
             for k in 0..3 {
                 color[k] = color[k] * fog + fc[k] * (1.0 - fog);
             }
         }
 
-        let codec = Codec::new(self.target);
+        let codec = self.codec;
         let bytes = codec.bytes;
         let off = uy * self.target.pitch as usize + ux * bytes;
         if rs[RS_ALPHABLENDENABLE] != 0 {
-            let dst = codec.decode(load(&self.target.pixels, off, bytes));
+            let raw = load(&self.target.pixels, off, bytes);
+            let dst = match &self.target_lut {
+                Some(lut) => rgba8_to_f32(lut[(raw & 0xFFFF) as usize]),
+                None => codec.decode(raw),
+            };
             let (src_mode, dst_mode) = match rs[RS_SRCBLEND] {
                 12 => (5, 6),
                 13 => (6, 5),
@@ -875,7 +968,7 @@ impl RasterContext<'_, '_> {
     fn shade(&self, v: &Vertex) -> Option<[f32; 4]> {
         let rs = self.pipe.rs;
         let diffuse = v.color;
-        let tfactor = unpack_color(rs[RS_TEXTUREFACTOR]);
+        let tfactor = self.tfactor;
         let mut current = diffuse;
         for (s, stage) in self.pipe.stages.iter().enumerate().take(2) {
             let color_op = stage[TSS_COLOROP];
@@ -957,6 +1050,12 @@ impl RasterContext<'_, '_> {
 
 /// `IDirect3DViewport3::Clear`: fills the render target and/or its z-buffer.
 pub fn clear(target: &ComRef<Surface>, rects: &[D3dRect], flags: u32, color: u32, z: f32) {
+    let start = std::time::Instant::now();
+    clear_inner(target, rects, flags, color, z);
+    perf::add(&perf::CLEAR_NS, start);
+}
+
+fn clear_inner(target: &ComRef<Surface>, rects: &[D3dRect], flags: u32, color: u32, z: f32) {
     let full = |s: &SurfaceState| D3dRect {
         x1: 0,
         y1: 0,

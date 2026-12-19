@@ -11,5 +11,7 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=/BASE:0x30000000");
         // Deterministic layout so the range above stays free at startup.
         println!("cargo:rustc-link-arg-bins=/DYNAMICBASE:NO");
+        // A map file, for turning profiler addresses into function names.
+        println!("cargo:rustc-link-arg-bins=/MAP");
     }
 }
