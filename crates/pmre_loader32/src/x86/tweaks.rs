@@ -61,10 +61,229 @@ fn write() {
         return;
     }
     BASE.store(exe.base, Ordering::Relaxed);
+    if !FIXED.swap(true, Ordering::Relaxed) {
+        fix_frame_rate(exe.base);
+    }
     let on = FPS60.load(Ordering::Relaxed);
     // SAFETY: see above; the game only reads this dword.
     unsafe { std::ptr::write_volatile(flag as usize as *mut u32, u32::from(on)) };
+    patch(
+        exe.base,
+        EMITTER_DORMANCY,
+        if on { &[DORMANCY_30] } else { &[DORMANCY_60] },
+        if on { &[DORMANCY_60] } else { &[DORMANCY_30] },
+    );
     log!("tweaks: frame rate {}", if on { 60 } else { 30 });
+}
+
+// The 60 fps fixes. The game's own 60 Hz mode (the "60fps" cheat) halves
+// the simulation step as well as the frame time, and parts of the game
+// count steps or frames rather than time, so characters drift off their
+// paths and lines vanish early. These keep the simulation at its authored
+// 1/32 s step and the frame-counted parts at their authored pace, as
+// OpenPhantom's framerate_fix does (MIT; its English-build analysis, with
+// the sites found again in this Japanese build). At 30 fps each is a no-op.
+
+/// The simulation step chosen in 60 Hz mode (an f32 immediate in
+/// `mov [dt], 1/64`): pinned to the normal 1/32 s. The world is then
+/// still drawn between steps at 60 fps (the engine blends each object's
+/// last two positions).
+const STEP_60_IMMEDIATE: u32 = 0x0047_5622;
+const STEP_64: [u8; 4] = 0x3C80_0000_u32.to_le_bytes();
+const STEP_32: [u8; 4] = 0x3D00_0000_u32.to_le_bytes();
+/// `je` that skips rebuilding a model's joint matrices when the step
+/// counter has not moved since its last build. Above 32 fps that freezes
+/// about every other frame's pose; at 30 fps it never fires.
+const POSE_THROTTLE: u32 = 0x0041_001E;
+/// The emitter draw's "culled for 30 frames, go dormant" count (imm8).
+const EMITTER_DORMANCY: u32 = 0x0042_23B3;
+const DORMANCY_30: u8 = 30;
+const DORMANCY_60: u8 = 60;
+/// The per-frame counter the water waves and effect trails read as a
+/// clock (incremented once per drawn frame).
+const FRAME_TICKS: u32 = 0x0086_AED0;
+/// The simulation step counter (incremented once per step).
+const STEP_COUNTER: u32 = 0x004B_AF20;
+/// The scripted "turn to face" command's completion test, cdecl
+/// `int (record, operand)`. Its prologue (`push ebp; mov ebp, esp;
+/// mov eax, [ebp+8]`) is moved to a trampoline.
+const FACE_COMPLETE: u32 = 0x0042_E3CD;
+const FACE_PROLOGUE: [u8; 6] = [0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x08];
+/// Once in this many steps the test answers "still turning" for a clip
+/// that holds its last frame. The game only ever took that branch when a
+/// frame ran two steps (below 32 fps), and a script waiting on it stalls
+/// above that: the swamp's opening scene never releases the player.
+const FACE_YIELD_PERIOD: u32 = 16;
+
+/// Set once the permanent fixes are written.
+static FIXED: AtomicBool = AtomicBool::new(false);
+/// The face test's trampoline (its moved prologue), once installed.
+static FACE_ORIGINAL: AtomicU32 = AtomicU32::new(0);
+
+/// Writes `new` at `va` when the bytes there are `expect` (or already
+/// `new`); returns whether they now read `new`.
+fn patch(base: u32, va: u32, expect: &[u8], new: &[u8]) -> bool {
+    let address = base.wrapping_add(va.wrapping_sub(PREFERRED_BASE)) as usize as *mut u8;
+    // SAFETY: callers pass sites inside the checked executable's code,
+    // which stays writable (see `modules::protect`).
+    unsafe {
+        let now = std::slice::from_raw_parts(address, new.len());
+        if now == new {
+            return true;
+        }
+        if now != expect {
+            log!("tweaks: unexpected bytes at {va:#x}, left alone");
+            return false;
+        }
+        std::ptr::copy_nonoverlapping(new.as_ptr(), address, new.len());
+    }
+    true
+}
+
+fn fix_frame_rate(base: u32) {
+    let step = patch(base, STEP_60_IMMEDIATE, &STEP_64, &STEP_32);
+    let pose = patch(base, POSE_THROTTLE, &[0x74, 0x19], &[0x90, 0x90]);
+    let face = install_face_latch(base);
+    log!("tweaks: 60 fps fixes: step pinned {step}, pose every frame {pose}, face latch {face}");
+}
+
+fn install_face_latch(base: u32) -> bool {
+    use windows_sys::Win32::System::Memory::{
+        MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, VirtualAlloc,
+    };
+    let site = base.wrapping_add(FACE_COMPLETE.wrapping_sub(PREFERRED_BASE));
+    let resume = site.wrapping_add(FACE_PROLOGUE.len() as u32);
+    // SAFETY: the site lies in the checked executable's writable code; it
+    // is only rewritten when its bytes are the expected prologue, while
+    // the game thread is not inside it (at load, before it runs).
+    unsafe {
+        let code = site as usize as *mut u8;
+        if std::slice::from_raw_parts(code, FACE_PROLOGUE.len()) != FACE_PROLOGUE {
+            log!("tweaks: unexpected bytes at {FACE_COMPLETE:#x}, face latch left alone");
+            return false;
+        }
+        let trampoline = VirtualAlloc(
+            std::ptr::null(),
+            16,
+            MEM_COMMIT | MEM_RESERVE,
+            PAGE_EXECUTE_READWRITE,
+        )
+        .cast::<u8>();
+        if trampoline.is_null() {
+            return false;
+        }
+        let jump = |from: *mut u8, to: u32| {
+            from.write(0xE9);
+            let next = (from as usize as u32).wrapping_add(5);
+            from.add(1)
+                .cast::<[u8; 4]>()
+                .write_unaligned(to.wrapping_sub(next).to_le_bytes());
+        };
+        std::ptr::copy_nonoverlapping(FACE_PROLOGUE.as_ptr(), trampoline, FACE_PROLOGUE.len());
+        jump(trampoline.add(FACE_PROLOGUE.len()), resume);
+        FACE_ORIGINAL.store(trampoline as usize as u32, Ordering::Release);
+        let hook: unsafe extern "C" fn(u32, i32) -> i32 = face_complete;
+        jump(code, hook as usize as u32);
+        code.add(5).write(0x90);
+    }
+    true
+}
+
+/// Reads a non-zero dword at `address` if that memory is readable.
+fn read_u32(address: u32) -> Option<u32> {
+    use windows_sys::Win32::System::Memory::{
+        MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_GUARD, PAGE_NOACCESS, VirtualQuery,
+    };
+    if address < 0x1_0000 {
+        return None;
+    }
+    // SAFETY: VirtualQuery only reads the address space map; the read
+    // happens when the dword lies in committed, accessible memory.
+    unsafe {
+        let mut info: MEMORY_BASIC_INFORMATION = std::mem::zeroed();
+        let size = std::mem::size_of::<MEMORY_BASIC_INFORMATION>();
+        if VirtualQuery(address as usize as *const _, &mut info, size) == 0
+            || info.State != MEM_COMMIT
+            || info.Protect & (PAGE_NOACCESS | PAGE_GUARD) != 0
+        {
+            return None;
+        }
+        let end = (info.BaseAddress as usize).saturating_add(info.RegionSize);
+        if (address as usize).saturating_add(4) > end {
+            return None;
+        }
+        Some(std::ptr::read_unaligned(address as usize as *const u32))
+    }
+}
+
+/// Whether the clip a facing command waits on holds its last frame, read
+/// from its animation track: object = [record+0x34], puppet =
+/// [[object+0x9C]+0x18], track = puppet + 8 + [object+0xEC] * 0x14C, flag
+/// 1 of [track+0x13C]. Falls back to the command's own operand (zero sets
+/// that flag).
+fn clip_holds_at_end(record: u32, operand: i32) -> bool {
+    let track = || {
+        let object = read_u32(record.wrapping_add(0x34)).filter(|&v| v != 0)?;
+        let thing = read_u32(object.wrapping_add(0x9C)).filter(|&v| v != 0)?;
+        let puppet = read_u32(thing.wrapping_add(0x18)).filter(|&v| v != 0)?;
+        let slot = read_u32(object.wrapping_add(0xEC)).filter(|&v| v <= 3)?;
+        let track = puppet
+            .wrapping_add(8)
+            .wrapping_add(slot.wrapping_mul(0x14C));
+        read_u32(track.wrapping_add(0x13C))
+    };
+    track().map_or(operand == 0, |flags| flags & 1 != 0)
+}
+
+unsafe extern "C" fn face_complete(record: u32, operand: i32) -> i32 {
+    type Test = unsafe extern "C" fn(u32, i32) -> i32;
+    let original = FACE_ORIGINAL.load(Ordering::Acquire);
+    // SAFETY: the jump here is written only after the trampoline is
+    // stored; the trampoline runs the moved prologue and the rest of the
+    // game's own function, with the same arguments.
+    let finished = unsafe {
+        let test: Test = std::mem::transmute(original as usize);
+        test(record, operand)
+    };
+    if finished == 0 || !FPS60.load(Ordering::Relaxed) {
+        return finished;
+    }
+    let base = BASE.load(Ordering::Relaxed);
+    let counter = base.wrapping_add(STEP_COUNTER.wrapping_sub(PREFERRED_BASE));
+    // SAFETY: a dword in the checked executable's data section.
+    let step = unsafe { std::ptr::read_volatile(counter as usize as *const u32) };
+    if step % FACE_YIELD_PERIOD == 0 && clip_holds_at_end(record, operand) {
+        return 0;
+    }
+    finished
+}
+
+/// The frame counter's 30 Hz clock while 60 fps is on, in ticks.
+static TICKS: std::sync::Mutex<Option<(std::time::Instant, f64)>> = std::sync::Mutex::new(None);
+
+/// Called once per presented frame (game thread): at 60 fps, keeps the
+/// per-frame counter advancing 30 times a second, its authored rate.
+pub fn frame() {
+    let base = BASE.load(Ordering::Relaxed);
+    let mut ticks = TICKS.lock().unwrap_or_else(|e| e.into_inner());
+    if base == 0 || !FPS60.load(Ordering::Relaxed) {
+        *ticks = None;
+        return;
+    }
+    let cell = base.wrapping_add(FRAME_TICKS.wrapping_sub(PREFERRED_BASE)) as usize as *mut u32;
+    let now = std::time::Instant::now();
+    // SAFETY: a dword in the checked executable's data section, written
+    // on the game thread between frames.
+    unsafe {
+        let (last, count) = ticks.get_or_insert_with(|| (now, f64::from(cell.read_volatile())));
+        // A pause or a load is not played time.
+        let seconds = now.duration_since(*last).as_secs_f64().min(0.1);
+        *last = now;
+        *count += seconds * 30.0;
+        // Truncation is the counter's own resolution.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        cell.write_volatile(*count as u32);
+    }
 }
 
 /// The game's simulated time in seconds, once the executable is checked.

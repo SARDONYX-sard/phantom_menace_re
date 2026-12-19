@@ -160,13 +160,12 @@ impl LoaderApp {
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
                             ui.radio_value(&mut s.fps60, false, "30 fps");
-                            ui.radio_value(&mut s.fps60, true, "60 fps (experimental)");
+                            ui.radio_value(&mut s.fps60, true, "60 fps");
                         });
                         if s.fps60 {
                             ui.small(
-                                "The game's own unfinished 60 Hz mode: parts of it count\n\
-                                 frames, so the character can get stuck on walls and\n\
-                                 subtitles vanish early. Use 30 fps to play.",
+                                "The world still steps 32 times a second as at 30 fps and\n\
+                                 is drawn in between, so the game plays the same.",
                             );
                         }
                     });

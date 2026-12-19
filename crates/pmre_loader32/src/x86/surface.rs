@@ -1046,6 +1046,7 @@ unsafe extern "system" fn flip(this: This, _target: *mut c_void, _flags: u32) ->
     present::pause_point();
     // A text size change takes effect between frames.
     super::fonts::apply_pending();
+    super::tweaks::frame();
     // SAFETY: `this` is live.
     let front = unsafe { me(this) };
     // The chain: front buffer, then each surface's flippable attachment.
