@@ -160,7 +160,11 @@ fn pad(id: u32) -> Option<Pad> {
     if !ACTIVE.load(Ordering::Relaxed) {
         return Some(IDLE);
     }
-    Some(PAD.lock().unwrap_or_else(|e| e.into_inner()).unwrap_or(IDLE))
+    Some(
+        PAD.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or(IDLE),
+    )
 }
 
 pub unsafe extern "system" fn joy_get_num_devs() -> u32 {

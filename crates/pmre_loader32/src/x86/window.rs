@@ -207,7 +207,10 @@ pub fn post_key(dik: u8, down: bool) {
         lparam |= 0xC000_0000;
     }
     let message = if down { wm::WM_KEYDOWN } else { wm::WM_KEYUP };
-    let windows = GAME_WINDOWS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let windows = GAME_WINDOWS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     for hwnd in windows {
         // SAFETY: posting to a window of this process.
         unsafe { wm::PostMessageA(hwnd as _, message, vk as usize, lparam as isize) };
@@ -225,8 +228,16 @@ pub unsafe extern "system" fn message_box_a(
     kind: u32,
 ) -> i32 {
     // SAFETY: C strings from the game (null allowed).
-    let read = |p: *const u8| unsafe { text::cstr(p) }.map(text::decode).unwrap_or_default();
-    log!("MessageBoxA({:?}, {:?}, {kind:#x})", read(caption), read(text));
+    let read = |p: *const u8| {
+        unsafe { text::cstr(p) }
+            .map(text::decode)
+            .unwrap_or_default()
+    };
+    log!(
+        "MessageBoxA({:?}, {:?}, {kind:#x})",
+        read(caption),
+        read(text)
+    );
     if QUIET_DIALOGS.load(std::sync::atomic::Ordering::Relaxed) {
         return 1; // IDOK
     }

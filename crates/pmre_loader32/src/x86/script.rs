@@ -39,15 +39,24 @@ pub fn take_gui_request() -> Option<PathBuf> {
 }
 
 enum Action {
-    Key { dik: u8, hold: Duration },
+    Key {
+        dik: u8,
+        hold: Duration,
+    },
     Shot(PathBuf),
     /// The whole window, status bar included, as the window draws it.
     Gui(PathBuf),
     /// Opens the settings window.
     Settings,
     Pause(bool),
-    Mouse { dx: i32, dy: i32 },
-    Click { button: usize, hold: Duration },
+    Mouse {
+        dx: i32,
+        dy: i32,
+    },
+    Click {
+        button: usize,
+        hold: Duration,
+    },
     Quit,
 }
 
@@ -93,22 +102,41 @@ fn parse(text: &str) -> Result<Vec<Step>, String> {
         let action = match words.next() {
             Some("key") => {
                 let dik = words.next().and_then(dik).ok_or_else(|| err("bad key"))?;
-                let hold = words.next().map_or(Ok(120), str::parse).map_err(|_| err("bad hold"))?;
+                let hold = words
+                    .next()
+                    .map_or(Ok(120), str::parse)
+                    .map_err(|_| err("bad hold"))?;
                 Action::Key {
                     dik,
                     hold: Duration::from_millis(hold),
                 }
             }
-            Some("shot") => Action::Shot(words.next().ok_or_else(|| err("shot needs a path"))?.into()),
+            Some("shot") => {
+                Action::Shot(words.next().ok_or_else(|| err("shot needs a path"))?.into())
+            }
             Some("gui") => Action::Gui(words.next().ok_or_else(|| err("gui needs a path"))?.into()),
             Some("settings") => Action::Settings,
             Some("mouse") => {
-                let mut delta = || words.next().and_then(|w| w.parse().ok()).ok_or_else(|| err("bad motion"));
-                Action::Mouse { dx: delta()?, dy: delta()? }
+                let mut delta = || {
+                    words
+                        .next()
+                        .and_then(|w| w.parse().ok())
+                        .ok_or_else(|| err("bad motion"))
+                };
+                Action::Mouse {
+                    dx: delta()?,
+                    dy: delta()?,
+                }
             }
             Some("click") => {
-                let button = words.next().map_or(Ok(0), str::parse).map_err(|_| err("bad button"))?;
-                let hold = words.next().map_or(Ok(120), str::parse).map_err(|_| err("bad hold"))?;
+                let button = words
+                    .next()
+                    .map_or(Ok(0), str::parse)
+                    .map_err(|_| err("bad button"))?;
+                let hold = words
+                    .next()
+                    .map_or(Ok(120), str::parse)
+                    .map_err(|_| err("bad hold"))?;
                 Action::Click {
                     button,
                     hold: Duration::from_millis(hold),
@@ -148,7 +176,8 @@ pub fn start(path: &Path) -> Result<(), String> {
                     }
                     Action::Shot(path) => match present::latest_frame() {
                         Some(frame) => {
-                            if let Err(e) = write_png(&path, frame.width, frame.height, &frame.rgba) {
+                            if let Err(e) = write_png(&path, frame.width, frame.height, &frame.rgba)
+                            {
                                 log!("script: shot {}: {e}", path.display());
                             }
                         }
@@ -230,7 +259,11 @@ fn crc32(bytes: &[u8]) -> u32 {
     for &byte in bytes {
         crc ^= u32::from(byte);
         for _ in 0..8 {
-            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
         }
     }
     !crc

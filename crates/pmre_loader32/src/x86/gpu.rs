@@ -959,7 +959,8 @@ pub fn draw(state: &DeviceState, prepared: &Prepared) {
         .map(|t| t.filter(|t| t.as_ptr() != target.as_ptr()))
         .collect();
     let tex0 = textures[0].as_ref().map(|t| t.get().inner.lock());
-    let same = matches!((&textures[0], &textures[1]), (Some(a), Some(b)) if a.as_ptr() == b.as_ptr());
+    let same =
+        matches!((&textures[0], &textures[1]), (Some(a), Some(b)) if a.as_ptr() == b.as_ptr());
     let tex1 = if same {
         None
     } else {
@@ -1173,7 +1174,14 @@ pub fn clear(target: &ComRef<Surface>, rects: &[D3dRect], flags: u32, color: u32
             let (x1, y1) = (rect.x1 as f32 - 0.5, rect.y1 as f32 - 0.5);
             let (x2, y2) = (rect.x2 as f32 - 0.5, rect.y2 as f32 - 0.5);
             let v = |x, y| gpu_vertex_raw([x, y, z_value, 1.0], [0.0, 0.0]);
-            quads.extend([v(x1, y1), v(x2, y1), v(x1, y2), v(x2, y1), v(x2, y2), v(x1, y2)]);
+            quads.extend([
+                v(x1, y1),
+                v(x2, y1),
+                v(x1, y2),
+                v(x2, y1),
+                v(x2, y2),
+                v(x1, y2),
+            ]);
         }
         let first = r.push_vertices(&quads);
         let (pw, ph) = target.pixel_size();
@@ -1280,7 +1288,9 @@ pub fn read_back(s: &mut SurfaceState) {
         let src_row = (y * scale + scale / 2) * row;
         for x in 0..s.width as usize {
             let i = src_row + (x * scale + scale / 2) * 4;
-            let Some(px) = data.get(i..i + 4) else { continue };
+            let Some(px) = data.get(i..i + 4) else {
+                continue;
+            };
             let v = put(px[0], f.r) | put(px[1], f.g) | put(px[2], f.b) | put(255, f.a);
             let o = y * pitch + x * bytes;
             if let Some(dst) = s.pixels.get_mut(o..o + bytes) {

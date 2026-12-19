@@ -116,7 +116,10 @@ fn original(this: u32, slot: usize) -> Option<usize> {
     // SAFETY: `this` is a live COM object; its first word is its vtable.
     let vtbl = unsafe { rd(this as usize as *const u8, 0) } as usize;
     let patched = PATCHED.lock().unwrap_or_else(|e| e.into_inner());
-    patched.originals.get(&vtbl).and_then(|m| m.get(slot).copied())
+    patched
+        .originals
+        .get(&vtbl)
+        .and_then(|m| m.get(slot).copied())
 }
 
 /// Points `this` at a copy of its vtable with `hooks` replaced.
@@ -198,7 +201,11 @@ pub unsafe extern "system" fn direct_sound_create(guid: u32, out: u32, outer: u3
         return DSERR_GENERIC;
     };
     // SAFETY: the real DirectSoundCreate with the game's arguments.
-    let hr = unsafe { std::mem::transmute::<unsafe extern "system" fn() -> isize, CreateFn>(real)(guid, out, outer) };
+    let hr = unsafe {
+        std::mem::transmute::<unsafe extern "system" fn() -> isize, CreateFn>(real)(
+            guid, out, outer,
+        )
+    };
     if hr == 0 && out != 0 {
         // SAFETY: on success `out` holds the new object.
         let ds = unsafe { rd(out as usize as *const u8, 0) };
@@ -206,11 +213,20 @@ pub unsafe extern "system" fn direct_sound_create(guid: u32, out: u32, outer: u3
             ds,
             DS_METHODS,
             &[
-                (DS_CREATE_SOUND_BUFFER, create_sound_buffer as *const () as usize),
-                (DS_DUPLICATE_SOUND_BUFFER, duplicate_sound_buffer as *const () as usize),
+                (
+                    DS_CREATE_SOUND_BUFFER,
+                    create_sound_buffer as *const () as usize,
+                ),
+                (
+                    DS_DUPLICATE_SOUND_BUFFER,
+                    duplicate_sound_buffer as *const () as usize,
+                ),
             ],
         );
-        log!("DirectSoundCreate -> {ds:#010x}, master volume {}%", master());
+        log!(
+            "DirectSoundCreate -> {ds:#010x}, master volume {}%",
+            master()
+        );
     }
     hr
 }
@@ -389,7 +405,8 @@ unsafe fn scale_primary(buffer: u32, gain: f32, regions: &[(u32, u32)]) {
             continue;
         }
         // SAFETY: per the contract above.
-        let bytes = unsafe { std::slice::from_raw_parts_mut(ptr as usize as *mut u8, len as usize) };
+        let bytes =
+            unsafe { std::slice::from_raw_parts_mut(ptr as usize as *mut u8, len as usize) };
         match bits {
             16 => {
                 for sample in bytes.as_chunks_mut::<2>().0 {

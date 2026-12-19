@@ -129,7 +129,11 @@ pub mod perf {
             return;
         }
         let frames = serial.saturating_sub(first).max(1);
-        let per = |c: &AtomicU64| c.swap(0, Ordering::Relaxed).checked_div(frames).unwrap_or(0);
+        let per = |c: &AtomicU64| {
+            c.swap(0, Ordering::Relaxed)
+                .checked_div(frames)
+                .unwrap_or(0)
+        };
         let ms = |c: &AtomicU64| c.swap(0, Ordering::Relaxed) as f64 / 1e6 / frames as f64;
         super::super::log::log!(
             "perf: {:.1} fps, per frame: raster {:.1} ms (fill {:.1}), clear {:.1} ms, present {:.1} ms, read back {:.1} ms, {} draws, {} tris, {} box px, {} inside px",

@@ -14,9 +14,9 @@ mod ddraw;
 mod dinput;
 mod dsound;
 mod files;
-mod gpu;
 mod fonts;
 mod gamepad;
+mod gpu;
 mod hle;
 mod input;
 mod log;
@@ -265,7 +265,10 @@ static CURRENT_ISO: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(No
 
 /// The image the game was started from in this process.
 pub fn current_iso() -> Option<PathBuf> {
-    CURRENT_ISO.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    CURRENT_ISO
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
 }
 
 /// Whether the game was started in this process.

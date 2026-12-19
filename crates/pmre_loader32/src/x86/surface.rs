@@ -656,7 +656,11 @@ fn fill_rect(dst: &mut SurfaceState, rect: Rect, value: u32) {
     if dst.caps & DDSCAPS_ZBUFFER != 0 && dst.gpu.is_some() {
         // A z-buffer is only used by the GPU once it has a GPU copy.
         let max = dst.format.bits.min(32);
-        let max = if max >= 32 { u32::MAX as f32 } else { (1u64 << max).saturating_sub(1) as f32 };
+        let max = if max >= 32 {
+            u32::MAX as f32
+        } else {
+            (1u64 << max).saturating_sub(1) as f32
+        };
         super::gpu::clear_depth(dst, value as f32 / max.max(1.0));
         return;
     }

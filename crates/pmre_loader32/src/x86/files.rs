@@ -707,7 +707,9 @@ pub unsafe extern "system" fn get_private_profile_string_a(
         && path.to_ascii_lowercase().ends_with("obi.ini")
     {
         // SAFETY: the key is a C string or null.
-        let name = unsafe { text::cstr(key) }.map(text::decode).unwrap_or_default();
+        let name = unsafe { text::cstr(key) }
+            .map(text::decode)
+            .unwrap_or_default();
         let value = match name.to_ascii_lowercase().as_str() {
             "screen_width" => Some(w),
             "screen_height" => Some(h),

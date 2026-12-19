@@ -6,7 +6,9 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use windows_sys::Win32::System::Diagnostics::Debug::{CONTEXT, CONTEXT_CONTROL_X86, GetThreadContext};
+use windows_sys::Win32::System::Diagnostics::Debug::{
+    CONTEXT, CONTEXT_CONTROL_X86, GetThreadContext,
+};
 use windows_sys::Win32::System::Threading::{
     OpenThread, ResumeThread, SuspendThread, THREAD_GET_CONTEXT, THREAD_SUSPEND_RESUME,
 };
@@ -28,43 +30,45 @@ pub fn start() {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .reserve_exact(CAPACITY);
-    let _ = std::thread::Builder::new().name("profile".into()).spawn(|| {
-        let id = loop {
-            let id = present::perf::DRAW_THREAD.load(std::sync::atomic::Ordering::Relaxed);
-            if id != 0 {
-                break id;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        };
-        // SAFETY: plain Win32 calls on a thread of this process.
-        super::log::log!("profile: sampling thread {id}");
-        let thread = unsafe { OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, 0, id) };
-        if thread.is_null() {
-            return;
-        }
-        loop {
-            std::thread::sleep(Duration::from_millis(1));
-            let mut samples = SAMPLES.lock().unwrap_or_else(|e| e.into_inner());
-            if samples.len() >= CAPACITY {
+    let _ = std::thread::Builder::new()
+        .name("profile".into())
+        .spawn(|| {
+            let id = loop {
+                let id = present::perf::DRAW_THREAD.load(std::sync::atomic::Ordering::Relaxed);
+                if id != 0 {
+                    break id;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            };
+            // SAFETY: plain Win32 calls on a thread of this process.
+            super::log::log!("profile: sampling thread {id}");
+            let thread = unsafe { OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, 0, id) };
+            if thread.is_null() {
                 return;
             }
-            // SAFETY: the context is a plain struct the call fills; the
-            // thread is resumed before anything else happens.
-            let eip = unsafe {
-                if SuspendThread(thread) == u32::MAX {
+            loop {
+                std::thread::sleep(Duration::from_millis(1));
+                let mut samples = SAMPLES.lock().unwrap_or_else(|e| e.into_inner());
+                if samples.len() >= CAPACITY {
                     return;
                 }
-                let mut context: CONTEXT = std::mem::zeroed();
-                context.ContextFlags = CONTEXT_CONTROL_X86;
-                let ok = GetThreadContext(thread, &mut context);
-                ResumeThread(thread);
-                (ok != 0).then_some(context.Eip)
-            };
-            if let Some(eip) = eip {
-                samples.push(eip);
+                // SAFETY: the context is a plain struct the call fills; the
+                // thread is resumed before anything else happens.
+                let eip = unsafe {
+                    if SuspendThread(thread) == u32::MAX {
+                        return;
+                    }
+                    let mut context: CONTEXT = std::mem::zeroed();
+                    context.ContextFlags = CONTEXT_CONTROL_X86;
+                    let ok = GetThreadContext(thread, &mut context);
+                    ResumeThread(thread);
+                    (ok != 0).then_some(context.Eip)
+                };
+                if let Some(eip) = eip {
+                    samples.push(eip);
+                }
             }
-        }
-    });
+        });
 }
 
 /// Writes the samples (called when a script quits).
@@ -104,7 +108,8 @@ fn module_name(address: u32) -> String {
             &mut module,
         ) == 0
         {
-            return super::modules::containing(address).map_or_else(|| "?".into(), |(name, _)| name);
+            return super::modules::containing(address)
+                .map_or_else(|| "?".into(), |(name, _)| name);
         }
         let mut buf = [0u8; 260];
         let n = GetModuleFileNameA(module, buf.as_mut_ptr(), buf.len() as u32) as usize;

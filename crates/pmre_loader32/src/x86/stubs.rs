@@ -148,7 +148,10 @@ extern "stdcall" fn on_call(index: u32, caller: u32) {
     };
     if WATCHED[slot].load(Ordering::Relaxed) && !super::log::is_quiet() {
         let mut callers = CALLERS.lock().unwrap_or_else(|e| e.into_inner());
-        let entry = callers.get_or_insert_with(HashMap::new).entry(caller).or_insert(0);
+        let entry = callers
+            .get_or_insert_with(HashMap::new)
+            .entry(caller)
+            .or_insert(0);
         *entry = entry.saturating_add(1);
     }
     let count = counter.fetch_add(1, Ordering::Relaxed).saturating_add(1);
@@ -232,8 +235,10 @@ pub fn summary() {
         rows.sort_by_key(|r| std::cmp::Reverse(r.1));
         log!("callers of the watched import:");
         for (caller, n) in rows.into_iter().take(16) {
-            let place = super::modules::containing(caller)
-                .map_or_else(|| format!("{caller:#010x}"), |(m, off)| format!("{m}+{off:#x}"));
+            let place = super::modules::containing(caller).map_or_else(
+                || format!("{caller:#010x}"),
+                |(m, off)| format!("{m}+{off:#x}"),
+            );
             log!("  {n:>9}  {place}");
         }
     }
