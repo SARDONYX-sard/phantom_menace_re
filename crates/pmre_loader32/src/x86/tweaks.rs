@@ -78,3 +78,21 @@ pub fn game_clock() -> Option<f32> {
     // executable, whose data section holds this f32.
     Some(unsafe { std::ptr::read_volatile(address as usize as *const f32) })
 }
+
+/// The game's "read the mouse" switch (preferred-base address): set in
+/// play, cleared in menus and cutscenes, whose input binds only keys and
+/// the joystick.
+const MOUSE_ENABLED: u32 = 0x004B_C19C;
+
+/// Whether the game currently uses the mouse; `None` before the checked
+/// executable is loaded.
+pub fn game_uses_mouse() -> Option<bool> {
+    let base = BASE.load(Ordering::Relaxed);
+    if base == 0 {
+        return None;
+    }
+    let address = base.wrapping_add(MOUSE_ENABLED.wrapping_sub(PREFERRED_BASE));
+    // SAFETY: `write` verified the image at `base`; this is a dword in its
+    // data section.
+    Some(unsafe { std::ptr::read_volatile(address as usize as *const u32) } != 0)
+}

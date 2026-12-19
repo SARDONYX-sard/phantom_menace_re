@@ -3,10 +3,10 @@
 
 use eframe::egui;
 
+use super::dsound;
 use super::log::recent_lines;
 use super::present::{self, GameState};
 use super::settings::{self, Settings};
-use super::dsound;
 
 pub struct LoaderApp {
     texture: Option<egui::TextureHandle>,
@@ -25,6 +25,10 @@ pub struct LoaderApp {
     show_settings: bool,
     /// The game has the mouse: hidden, confined, motion goes to the game.
     mouse_captured: bool,
+    /// Keys pressed for the mouse in menus, released at the given time.
+    menu_keys: Vec<(u8, std::time::Instant)>,
+    /// Wheel motion not yet turned into arrow presses.
+    menu_wheel: f32,
     /// A Reset, Stop or disc change waiting for confirmation.
     confirm: Option<Confirm>,
     /// Why the last relaunch failed.
@@ -64,6 +68,8 @@ impl LoaderApp {
             gpu_texture: None,
             show_settings: false,
             mouse_captured: false,
+            menu_keys: Vec::new(),
+            menu_wheel: 0.0,
             confirm: None,
             error: None,
         }
@@ -150,10 +156,10 @@ impl LoaderApp {
                     ui.label("Game resolution");
                     ui.vertical(|ui| {
                         egui::ComboBox::from_id_salt("game-resolution")
-                            .selected_text(
-                                s.game_resolution
-                                    .map_or_else(|| "As in OBI.INI".to_owned(), |(w, h)| format!("{w}x{h}")),
-                            )
+                            .selected_text(s.game_resolution.map_or_else(
+                                || "As in OBI.INI".to_owned(),
+                                |(w, h)| format!("{w}x{h}"),
+                            ))
                             .show_ui(ui, |ui| {
                                 ui.selectable_value(&mut s.game_resolution, None, "As in OBI.INI");
                                 for res in settings::RESOLUTIONS {
@@ -216,7 +222,9 @@ impl LoaderApp {
                 ui.separator();
                 ui.heading("Mouse");
                 ui.label("Click the game to give it the mouse; Ctrl+Alt gives it back.");
-                ui.small("The game uses the mouse in play; its menus use the keyboard or a controller.");
+                ui.small(
+                    "The game uses the mouse in play; its menus use the keyboard or a controller.",
+                );
             });
         if pick && let Some(iso) = self.pick_iso() {
             self.open(iso);
@@ -279,13 +287,83 @@ impl LoaderApp {
         }
     }
 
+    /// In menus and cutscenes, where the game reads no mouse, the mouse
+    /// works their keys: left click Enter, right click Escape, the wheel
+    /// the up and down arrows. `response` is the game image's.
+    fn menu_mouse(&mut self, ctx: &egui::Context, response: &egui::Response) {
+        const DIK_ESCAPE: u8 = 0x01;
+        const DIK_RETURN: u8 = 0x1C;
+        const DIK_UP: u8 = 0xC8;
+        const DIK_DOWN: u8 = 0xD0;
+        /// Scroll distance (points) per arrow press: about one wheel notch.
+        const NOTCH: f32 = 40.0;
+        let now = std::time::Instant::now();
+        // Release presses after 100 ms so the game sees them in a frame.
+        self.menu_keys.retain(|&(dik, until)| {
+            let held = until > now;
+            if !held {
+                super::input::inject_key(dik, false);
+            }
+            held
+        });
+        if !self.menu_keys.is_empty() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(20));
+        }
+        let mut press = |dik: u8| {
+            super::input::inject_key(dik, true);
+            self.menu_keys.push((
+                dik,
+                now.checked_add(std::time::Duration::from_millis(100))
+                    .unwrap_or(now),
+            ));
+            ctx.request_repaint_after(std::time::Duration::from_millis(20));
+        };
+        if response.clicked() {
+            press(DIK_RETURN);
+        }
+        if response.secondary_clicked() {
+            press(DIK_ESCAPE);
+        }
+        if response.hovered() {
+            self.menu_wheel += ctx.input(|i| {
+                i.events
+                    .iter()
+                    .filter_map(|e| match e {
+                        egui::Event::MouseWheel { unit, delta, .. } => Some(match unit {
+                            egui::MouseWheelUnit::Point => delta.y,
+                            egui::MouseWheelUnit::Line => delta.y * NOTCH,
+                            egui::MouseWheelUnit::Page => delta.y * NOTCH * 3.0,
+                        }),
+                        _ => None,
+                    })
+                    .sum::<f32>()
+            });
+        }
+        // One press per notch; at most one a frame keeps every press visible.
+        if self.menu_wheel >= NOTCH {
+            self.menu_wheel -= NOTCH;
+            press(DIK_UP);
+        } else if self.menu_wheel <= -NOTCH {
+            self.menu_wheel += NOTCH;
+            press(DIK_DOWN);
+        }
+        if self.menu_wheel.abs() >= NOTCH {
+            ctx.request_repaint();
+        }
+    }
+
     /// Lets the user pick a disc image; returns it once chosen.
     fn pick_iso(&self) -> Option<std::path::PathBuf> {
         let mut dialog = rfd::FileDialog::new()
             .set_title("Choose the Star Wars Episode I: The Phantom Menace disc image")
             .add_filter("Disc image (*.iso)", &["iso", "ISO"])
             .add_filter("All files", &["*"]);
-        if let Some(dir) = self.settings.iso.as_deref().and_then(std::path::Path::parent) {
+        if let Some(dir) = self
+            .settings
+            .iso
+            .as_deref()
+            .and_then(std::path::Path::parent)
+        {
             dialog = dialog.set_directory(dir);
         }
         dialog.pick_file()
@@ -484,7 +562,11 @@ impl eframe::App for LoaderApp {
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.toggle_value(&mut self.show_settings, "Settings");
-                    let label = if self.settings.muted { "Unmute" } else { "Mute" };
+                    let label = if self.settings.muted {
+                        "Unmute"
+                    } else {
+                        "Mute"
+                    };
                     if ui.button(label).clicked() {
                         self.settings.muted = !self.settings.muted;
                     }
@@ -506,50 +588,65 @@ impl eframe::App for LoaderApp {
 
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(egui::Color32::BLACK))
-            .show(ui, |ui| match gpu_image.or_else(|| {
-                self.texture
-                    .as_ref()
-                    .map(|t| (t.id(), t.resolution_vec2()))
-            }) {
-                Some((texture_id, size)) => {
-                    // Letterbox the game image at its aspect ratio, or fill.
-                    let available = ui.available_size();
-                    let shown = if self.settings.keep_aspect {
-                        let scale = (available.x / size.x).min(available.y / size.y).max(0.0);
-                        egui::vec2(size.x * scale, size.y * scale)
-                    } else {
-                        available
-                    };
-                    let response = ui
-                        .centered_and_justified(|ui| {
-                            ui.add(egui::Image::new((texture_id, shown)).sense(egui::Sense::click()))
-                        })
-                        .inner;
-                    if response.clicked()
-                        && state == GameState::Running
-                        && !present::paused()
-                        && !self.scripted
-                    {
-                        self.set_mouse_captured(&ctx, true);
-                    }
-                }
-                None if state == GameState::Idle => self.start_screen(ui),
-                None => {
-                    egui::ScrollArea::vertical()
-                        .stick_to_bottom(true)
-                        .show(ui, |ui| {
-                            for line in recent_lines() {
+            .show(ui, |ui| {
+                match gpu_image
+                    .or_else(|| self.texture.as_ref().map(|t| (t.id(), t.resolution_vec2())))
+                {
+                    Some((texture_id, size)) => {
+                        // Letterbox the game image at its aspect ratio, or fill.
+                        let available = ui.available_size();
+                        let shown = if self.settings.keep_aspect {
+                            let scale = (available.x / size.x).min(available.y / size.y).max(0.0);
+                            egui::vec2(size.x * scale, size.y * scale)
+                        } else {
+                            available
+                        };
+                        let response = ui
+                            .centered_and_justified(|ui| {
                                 ui.add(
-                                    egui::Label::new(
-                                        egui::RichText::new(line)
-                                            .monospace()
-                                            .size(11.0)
-                                            .color(egui::Color32::LIGHT_GRAY),
-                                    )
-                                    .wrap(),
-                                );
+                                    egui::Image::new((texture_id, shown))
+                                        .sense(egui::Sense::click()),
+                                )
+                            })
+                            .inner;
+                        let playing =
+                            state == GameState::Running && !present::paused() && !self.scripted;
+                        match super::tweaks::game_uses_mouse() {
+                            // In play a click gives the game the mouse.
+                            Some(true) => {
+                                if playing && response.clicked() {
+                                    self.set_mouse_captured(&ctx, true);
+                                }
                             }
-                        });
+                            // Menus and cutscenes: the mouse stays free and
+                            // works their keys.
+                            Some(false) => {
+                                self.set_mouse_captured(&ctx, false);
+                                if playing {
+                                    self.menu_mouse(&ctx, &response);
+                                }
+                            }
+                            None => {}
+                        }
+                    }
+                    None if state == GameState::Idle => self.start_screen(ui),
+                    None => {
+                        egui::ScrollArea::vertical()
+                            .stick_to_bottom(true)
+                            .show(ui, |ui| {
+                                for line in recent_lines() {
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(line)
+                                                .monospace()
+                                                .size(11.0)
+                                                .color(egui::Color32::LIGHT_GRAY),
+                                        )
+                                        .wrap(),
+                                    );
+                                }
+                            });
+                    }
                 }
             });
 
