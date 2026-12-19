@@ -17,11 +17,16 @@ pub struct LoaderApp {
     settings: Settings,
     /// Input comes from an automation script, not the window.
     scripted: bool,
+    /// The GPU frame texture registered with egui: frame id, egui id.
+    gpu_texture: Option<(u64, egui::TextureId)>,
 }
 
 impl LoaderApp {
     pub fn new(cc: &eframe::CreationContext<'_>, settings: Settings, scripted: bool) -> Self {
         present::set_repaint_context(cc.egui_ctx.clone());
+        if let Some(rs) = &cc.wgpu_render_state {
+            super::gpu::init(&rs.device, &rs.queue);
+        }
         let backend = cc
             .wgpu_render_state
             .as_ref()
@@ -37,6 +42,7 @@ impl LoaderApp {
             fps: 0.0,
             settings,
             scripted,
+            gpu_texture: None,
         }
     }
 
@@ -61,6 +67,30 @@ impl LoaderApp {
 }
 
 impl LoaderApp {
+    /// The latest GPU frame as an egui texture, when the GPU drew the
+    /// latest frame.
+    fn gpu_image(&mut self, frame: &eframe::Frame) -> Option<(egui::TextureId, egui::Vec2)> {
+        let gpu = super::present::latest_gpu_frame()?;
+        let rs = frame.wgpu_render_state()?;
+        let id = match self.gpu_texture {
+            Some((frame_id, id)) if frame_id == gpu.id => id,
+            old => {
+                let mut renderer = rs.renderer.write();
+                if let Some((_, old_id)) = old {
+                    renderer.free_texture(&old_id);
+                }
+                let id = renderer.register_native_texture(
+                    &rs.device,
+                    &gpu.view,
+                    eframe::wgpu::FilterMode::Linear,
+                );
+                self.gpu_texture = Some((gpu.id, id));
+                id
+            }
+        };
+        Some((id, egui::vec2(gpu.width as f32, gpu.height as f32)))
+    }
+
     /// Takes window screenshots an automation script asked for.
     fn window_screenshots(&self, ctx: &egui::Context) {
         let Some(path) = super::script::take_gui_request() else {
@@ -77,7 +107,7 @@ impl LoaderApp {
 }
 
 impl eframe::App for LoaderApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let focused = ctx.input(|i| i.focused);
         if !self.scripted {
@@ -85,6 +115,7 @@ impl eframe::App for LoaderApp {
         }
         self.window_screenshots(&ctx);
         self.update_texture(&ctx);
+        let gpu_image = self.gpu_image(frame);
         let state = present::state();
         let (since, first) = self.fps_window;
         let elapsed = since.elapsed().as_secs_f64();
@@ -120,6 +151,13 @@ impl eframe::App for LoaderApp {
                         .text("Volume")
                         .suffix("%"),
                 );
+                ui.separator();
+                ui.add(
+                    egui::Slider::new(&mut self.settings.render_scale, 1..=4)
+                        .text("Scale")
+                        .suffix("x"),
+                );
+                super::gpu::set_scale(self.settings.render_scale);
                 if self.settings != before && !self.scripted {
                     dsound::set_master(self.settings.volume, self.settings.muted);
                     settings::save(&self.settings);
@@ -129,15 +167,18 @@ impl eframe::App for LoaderApp {
 
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(egui::Color32::BLACK))
-            .show(ui, |ui| match &self.texture {
-                Some(texture) => {
+            .show(ui, |ui| match gpu_image.or_else(|| {
+                self.texture
+                    .as_ref()
+                    .map(|t| (t.id(), t.resolution_vec2()))
+            }) {
+                Some((texture_id, size)) => {
                     // Letterbox the game image at its aspect ratio.
                     let available = ui.available_size();
-                    let size = texture.resolution_vec2();
                     let scale = (available.x / size.x).min(available.y / size.y).max(0.0);
                     let shown = egui::vec2(size.x * scale, size.y * scale);
                     ui.centered_and_justified(|ui| {
-                        ui.add(egui::Image::new((texture.id(), shown)));
+                        ui.add(egui::Image::new((texture_id, shown)));
                     });
                 }
                 None => {

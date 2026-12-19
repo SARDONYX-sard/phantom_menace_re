@@ -234,6 +234,16 @@ pub struct SurfaceState {
     pub attached: Vec<ComRef<Surface>>,
     /// Set by flips and blits into the primary, cleared when presented.
     locked: bool,
+    /// Unique for the life of the process (GPU caches key on it).
+    pub id: u64,
+    /// Bumped whenever the CPU-side pixels change.
+    pub generation: u64,
+    /// The GPU copy of a render target or z-buffer, at the internal scale.
+    pub gpu: Option<Box<super::gpu::Target>>,
+    /// The GPU copy holds newer contents than `pixels`.
+    pub gpu_newer: bool,
+    /// `pixels` hold newer contents than the GPU copy.
+    pub cpu_dirty: bool,
 }
 
 pub struct Surface {
@@ -294,6 +304,8 @@ pub static SURFACE_VTBL: Vtable = vtable![
     change_uniqueness_value,
 ];
 
+static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 /// Creates one surface and returns it with one reference.
 pub fn create(width: u32, height: u32, format: PixelFormat, caps: u32) -> ComRef<Surface> {
     let row = (width as usize).saturating_mul(format.bytes());
@@ -311,6 +323,11 @@ pub fn create(width: u32, height: u32, format: PixelFormat, caps: u32) -> ComRef
         clipper: None,
         attached: Vec::new(),
         locked: false,
+        id: NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        generation: 0,
+        gpu: None,
+        gpu_newer: false,
+        cpu_dirty: false,
     };
     let ptr = Iface::create(
         &SURFACE_VTBL,
@@ -371,6 +388,25 @@ impl SurfaceState {
             right: i32::try_from(self.width).unwrap_or(i32::MAX),
             bottom: i32::try_from(self.height).unwrap_or(i32::MAX),
         }
+    }
+
+    /// Records that the CPU-side pixels changed.
+    pub fn touch(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.cpu_dirty = true;
+    }
+
+    /// Makes `pixels` current before the CPU reads or writes them.
+    pub fn cpu_access(&mut self) {
+        if self.gpu_newer {
+            super::gpu::read_back(self);
+            self.gpu_newer = false;
+        }
+    }
+
+    /// Whether 3D rendering or presentation can target this surface.
+    pub fn is_render_target(&self) -> bool {
+        self.caps & (DDSCAPS_3DDEVICE | DDSCAPS_BACKBUFFER | DDSCAPS_PRIMARYSURFACE) != 0
     }
 
     fn is_primary(&self) -> bool {
@@ -485,7 +521,7 @@ fn write_px(px: &mut [u8], v: u32) {
 }
 
 /// Publishes the primary surface to the window.
-fn present_state(state: &SurfaceState) {
+pub fn present_state(state: &SurfaceState) {
     let start = std::time::Instant::now();
     let rgba = state.to_rgba();
     present::perf::add(&present::perf::PRESENT_NS, start);
@@ -617,6 +653,15 @@ fn fill_rect(dst: &mut SurfaceState, rect: Rect, value: u32) {
     let Some(r) = intersect(rect, dst.bounds()) else {
         return;
     };
+    if dst.caps & DDSCAPS_ZBUFFER != 0 && dst.gpu.is_some() {
+        // A z-buffer is only used by the GPU once it has a GPU copy.
+        let max = dst.format.bits.min(32);
+        let max = if max >= 32 { u32::MAX as f32 } else { (1u64 << max).saturating_sub(1) as f32 };
+        super::gpu::clear_depth(dst, value as f32 / max.max(1.0));
+        return;
+    }
+    dst.cpu_access();
+    dst.touch();
     let bytes = dst.format.bytes();
     let pitch = dst.pitch as usize;
     for y in r.top as usize..r.bottom as usize {
@@ -644,9 +689,10 @@ fn blit(
     // A blit within one surface copies the source first: the surface's lock
     // cannot be taken twice.
     let copy;
-    let src_guard;
+    let mut src_guard;
     let (source, src_key) = if same {
-        let state = dst.inner.lock();
+        let mut state = dst.inner.lock();
+        state.cpu_access();
         copy = state.pixels.clone();
         let key = state.src_key;
         let bounds = state.bounds();
@@ -661,6 +707,7 @@ fn blit(
         )
     } else {
         src_guard = src.inner.lock();
+        src_guard.cpu_access();
         (
             Source {
                 pixels: &src_guard.pixels,
@@ -678,10 +725,46 @@ fn blit(
     };
     let src_rect = src_rect.unwrap_or(source.bounds);
     let mut d = dst.inner.lock();
+    d.cpu_access();
+    d.touch();
     let dst_rect = dst_rect.unwrap_or_else(|| d.bounds());
     copy_rect(&mut d, dst_rect, &source, src_rect, key);
     if d.is_primary() {
         present_state(&d);
+    }
+}
+
+/// What a flip moves between the surfaces of a chain.
+struct Contents {
+    pixels: Box<[u8]>,
+    gpu: Option<Box<super::gpu::Target>>,
+    gpu_newer: bool,
+    cpu_dirty: bool,
+}
+
+impl Contents {
+    fn take(state: &mut SurfaceState) -> Contents {
+        Contents {
+            pixels: std::mem::take(&mut state.pixels),
+            gpu: state.gpu.take(),
+            gpu_newer: std::mem::take(&mut state.gpu_newer),
+            cpu_dirty: std::mem::take(&mut state.cpu_dirty),
+        }
+    }
+
+    fn put(self, state: &mut SurfaceState) {
+        state.pixels = self.pixels;
+        state.gpu = self.gpu;
+        state.gpu_newer = self.gpu_newer;
+        state.cpu_dirty = self.cpu_dirty;
+        state.generation = state.generation.wrapping_add(1);
+    }
+
+    /// Puts `self` into `state` and returns what was there.
+    fn swap_into(self, state: &mut SurfaceState) -> Contents {
+        let old = Contents::take(state);
+        self.put(state);
+        old
     }
 }
 
@@ -810,6 +893,9 @@ unsafe extern "system" fn blt(
         // SAFETY: DDBLTFX is 100 bytes.
         let value = unsafe { rd(fx, 80) };
         let mut d = dst.inner.lock();
+        if d.is_render_target() {
+            present::perf::op('f');
+        }
         let rect = dst_rect.unwrap_or_else(|| d.bounds());
         fill_rect(&mut d, rect, value);
         if d.is_primary() {
@@ -830,6 +916,12 @@ unsafe extern "system" fn blt(
     } else {
         KeyChoice::None
     };
+    if dst.inner.lock().is_render_target() {
+        present::perf::op('B');
+    }
+    if !std::ptr::eq(dst, source) && source.inner.lock().is_render_target() {
+        present::perf::op('s');
+    }
     blit(dst, dst_rect, source, src_rect, key);
     S_OK
 }
@@ -871,6 +963,12 @@ unsafe extern "system" fn blt_fast(
     } else {
         KeyChoice::None
     };
+    if dst.inner.lock().is_render_target() {
+        present::perf::op('b');
+    }
+    if !std::ptr::eq(dst, source) && source.inner.lock().is_render_target() {
+        present::perf::op('s');
+    }
     blit(dst, Some(dst_rect), source, Some(src_rect), key);
     S_OK
 }
@@ -963,16 +1061,25 @@ unsafe extern "system" fn flip(this: This, _target: *mut c_void, _flags: u32) ->
         trace!("IDirectDrawSurface::Flip without a back buffer");
         return S_OK;
     }
-    // Rotate the pixel buffers: each surface takes its successor's.
-    let mut first = std::mem::take(&mut chain[0].get().inner.lock().pixels);
+    // Rotate the contents: each surface takes its successor's pixels and
+    // GPU copy.
+    let mut first = {
+        let mut state = chain[0].get().inner.lock();
+        Contents::take(&mut state)
+    };
     for i in (1..chain.len()).rev() {
         let mut state = chain[i].get().inner.lock();
-        std::mem::swap(&mut state.pixels, &mut first);
+        first = first.swap_into(&mut state);
     }
     let mut front_state = front.inner.lock();
-    front_state.pixels = first;
+    first.put(&mut front_state);
     trace!("IDirectDrawSurface::Flip ({} buffers)", chain.len());
-    present_state(&front_state);
+    present::perf::op('F');
+    if front_state.gpu_newer {
+        super::gpu::present(&front_state);
+    } else {
+        present_state(&front_state);
+    }
     S_OK
 }
 
@@ -1125,6 +1232,7 @@ unsafe extern "system" fn lock(
     // SAFETY: `this` is live; the rectangle comes from the game.
     let (surface, rect) = unsafe { (me(this), Rect::read(rect)) };
     let mut state = surface.inner.lock();
+    state.cpu_access();
     // SAFETY: the descriptor carries its size.
     if let Err(e) = unsafe { write_desc(&state, desc) } {
         return e;
@@ -1138,6 +1246,9 @@ unsafe extern "system" fn lock(
         None => 0,
     };
     state.locked = true;
+    if state.is_render_target() {
+        present::perf::op('L');
+    }
     let ptr = state.pixels.as_mut_ptr().wrapping_add(offset);
     // SAFETY: lpSurface is at offset 36 of the descriptor.
     unsafe {
@@ -1205,8 +1316,11 @@ unsafe extern "system" fn set_palette(this: This, palette: *mut c_void) -> i32 {
 unsafe extern "system" fn unlock(this: This, _rect: *const Rect) -> i32 {
     // SAFETY: `this` is live.
     let mut state = unsafe { me(this) }.inner.lock();
-    if std::mem::take(&mut state.locked) && state.is_primary() {
-        present_state(&state);
+    if std::mem::take(&mut state.locked) {
+        state.touch();
+        if state.is_primary() {
+            present_state(&state);
+        }
     }
     S_OK
 }

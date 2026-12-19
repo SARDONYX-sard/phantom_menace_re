@@ -14,6 +14,7 @@ mod ddraw;
 mod dinput;
 mod dsound;
 mod files;
+mod gpu;
 mod fonts;
 mod gamepad;
 mod hle;
@@ -59,6 +60,8 @@ struct Args {
     script: Option<PathBuf>,
     /// Keep the window hidden (for scripted runs in the background).
     hidden: bool,
+    /// Use the software rasterizer instead of the GPU.
+    software: bool,
     iso: PathBuf,
     data: PathBuf,
     game_args: Vec<String>,
@@ -71,6 +74,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     let mut test_pattern = false;
     let mut script = None;
     let mut hidden = false;
+    let mut software = false;
     let mut raw = std::env::args().skip(1);
     while let Some(arg) = raw.next() {
         match arg.as_str() {
@@ -78,6 +82,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
             "--test-pattern" => test_pattern = true,
             "--script" => script = Some(PathBuf::from(raw.next().ok_or("--script needs a path")?)),
             "--hidden" => hidden = true,
+            "--software" => software = true,
             "--data" => data = Some(PathBuf::from(raw.next().ok_or("--data needs a path")?)),
             "--" => {
                 game_args.extend(raw.by_ref());
@@ -97,6 +102,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
         test_pattern,
         script,
         hidden,
+        software,
         iso,
         data,
         game_args,
@@ -128,6 +134,10 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     // Scripted runs are tests: they stay silent.
     let scripted = args.script.is_some();
     dsound::set_master(settings.volume, settings.muted || scripted);
+    gpu::set_scale(settings.render_scale);
+    if args.software {
+        gpu::disable();
+    }
     if let Some(script) = &args.script {
         script::start(script)?;
     }

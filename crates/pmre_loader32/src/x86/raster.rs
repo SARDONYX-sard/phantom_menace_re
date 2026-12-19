@@ -146,14 +146,14 @@ impl Layout {
 
 /// A vertex after transformation, in screen space.
 #[derive(Clone, Copy, Debug, Default)]
-struct Vertex {
-    x: f32,
-    y: f32,
-    z: f32,
-    rhw: f32,
-    color: [f32; 4],
-    spec: [f32; 4],
-    uv: [[f32; 2]; 2],
+pub struct Vertex {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub rhw: f32,
+    pub color: [f32; 4],
+    pub spec: [f32; 4],
+    pub uv: [[f32; 2]; 2],
 }
 
 /// A vertex in clip space, before the perspective divide.
@@ -212,12 +212,28 @@ pub fn draw(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Opti
     draw_inner(state, prim, fvf, data, indices);
     perf::add(&perf::RASTER_NS, start);
     perf::DRAWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    perf::op('D');
 }
 
-fn draw_inner(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Option<&[u16]>) {
+/// Primitives of one draw call in screen space (near-clipped, not culled).
+pub struct Prepared {
+    pub triangles: Vec<[Vertex; 3]>,
+    pub lines: Vec<[Vertex; 2]>,
+    pub points: Vec<Vertex>,
+    pub viewport: ViewportState,
+}
+
+/// Fetches, transforms, near-clips and projects the vertices of a draw.
+pub fn prepare(
+    state: &DeviceState,
+    prim: u32,
+    fvf: u32,
+    data: &[u8],
+    indices: Option<&[u16]>,
+) -> Option<Prepared> {
     let layout = Layout::new(fvf);
     if layout.stride == 0 {
-        return;
+        return None;
     }
     let target = state.target.clone();
     let viewport = state.viewport.as_ref().map_or_else(
@@ -232,11 +248,6 @@ fn draw_inner(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Op
         },
         |v| v.get().inner.get(),
     );
-    let pipeline = Pipeline {
-        rs: &state.render_states,
-        stages: &state.stage_states,
-        viewport,
-    };
     let count = data.len() / layout.stride;
     let world_view_proj = mat_mul(
         &mat_mul(&state.transforms[0], &state.transforms[1]),
@@ -295,6 +306,77 @@ fn draw_inner(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Op
         other => trace!("raster: primitive type {other} not supported"),
     }
 
+    let project = |v: &ClipVertex| -> Vertex {
+        if layout.rhw {
+            return Vertex {
+                x: v.pos[0],
+                y: v.pos[1],
+                z: v.pos[2],
+                rhw: v.pos[3],
+                color: v.color,
+                spec: v.spec,
+                uv: v.uv,
+            };
+        }
+        let w = v.pos[3];
+        let rhw = if w.abs() > 1e-9 { 1.0 / w } else { 1e9 };
+        let vp = &viewport;
+        Vertex {
+            x: vp.x as f32 + (1.0 + v.pos[0] * rhw) * vp.width as f32 * 0.5,
+            y: vp.y as f32 + (1.0 - v.pos[1] * rhw) * vp.height as f32 * 0.5,
+            z: vp.min_z + v.pos[2] * rhw * (vp.max_z - vp.min_z),
+            rhw,
+            color: v.color,
+            spec: v.spec,
+            uv: v.uv,
+        }
+    };
+
+    let mut out = Prepared {
+        triangles: Vec::with_capacity(triangles.len()),
+        lines: Vec::new(),
+        points: Vec::new(),
+        viewport,
+    };
+    for tri in &triangles {
+        if layout.rhw {
+            out.triangles.push(tri.map(|v| project(&v)));
+            continue;
+        }
+        let polygon = clip_near(tri);
+        for i in 2..polygon.len() {
+            out.triangles.push([
+                project(&polygon[0]),
+                project(&polygon[i - 1]),
+                project(&polygon[i]),
+            ]);
+        }
+    }
+    for line in &lines {
+        if !layout.rhw && line.iter().any(|v| v.pos[2] < 0.0) {
+            continue;
+        }
+        out.lines.push(line.map(|v| project(&v)));
+    }
+    for point in &points {
+        if !layout.rhw && point.pos[2] < 0.0 {
+            continue;
+        }
+        out.points.push(project(point));
+    }
+    Some(out)
+}
+
+fn draw_inner(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Option<&[u16]>) {
+    let Some(prepared) = prepare(state, prim, fvf, data, indices) else {
+        return;
+    };
+    let target = state.target.clone();
+    let pipeline = Pipeline {
+        rs: &state.render_states,
+        stages: &state.stage_states,
+        viewport: prepared.viewport,
+    };
     // Textures for the first two stages, locked for reading.
     let textures: Vec<Option<ComRef<Surface>>> = (0..2)
         .map(|s| {
@@ -327,6 +409,8 @@ fn draw_inner(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Op
         .find(|a| a.get().inner.lock().caps & DDSCAPS_ZBUFFER != 0)
         .cloned();
     let mut target_state = target.get().inner.lock();
+    target_state.cpu_access();
+    target_state.touch();
     let mut z_state = zbuffer.as_ref().map(|z| z.get().inner.lock());
     let codec = Codec::new(&target_state);
     let z_format = z_state.as_deref().map_or((2, 65535.0), |zb| {
@@ -360,60 +444,16 @@ fn draw_inner(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Op
         ],
     };
 
-    let project = |v: &ClipVertex| -> Vertex {
-        if layout.rhw {
-            return Vertex {
-                x: v.pos[0],
-                y: v.pos[1],
-                z: v.pos[2],
-                rhw: v.pos[3],
-                color: v.color,
-                spec: v.spec,
-                uv: v.uv,
-            };
-        }
-        let w = v.pos[3];
-        let rhw = if w.abs() > 1e-9 { 1.0 / w } else { 1e9 };
-        let vp = &pipeline.viewport;
-        Vertex {
-            x: vp.x as f32 + (1.0 + v.pos[0] * rhw) * vp.width as f32 * 0.5,
-            y: vp.y as f32 + (1.0 - v.pos[1] * rhw) * vp.height as f32 * 0.5,
-            z: vp.min_z + v.pos[2] * rhw * (vp.max_z - vp.min_z),
-            rhw,
-            color: v.color,
-            spec: v.spec,
-            uv: v.uv,
-        }
-    };
-
     let fill_start = std::time::Instant::now();
-    for tri in &triangles {
-        if layout.rhw {
-            ctx.triangle(&tri.map(|v| project(&v)));
-            continue;
-        }
-        let polygon = clip_near(tri);
-        for i in 2..polygon.len() {
-            ctx.triangle(&[
-                project(&polygon[0]),
-                project(&polygon[i - 1]),
-                project(&polygon[i]),
-            ]);
-        }
+    for tri in &prepared.triangles {
+        ctx.triangle(tri);
     }
     perf::add(&perf::FILL_NS, fill_start);
-    for line in &lines {
-        if !layout.rhw && line.iter().any(|v| v.pos[2] < 0.0) {
-            continue;
-        }
-        ctx.line(&line.map(|v| project(&v)));
+    for line in &prepared.lines {
+        ctx.line(line);
     }
-    for point in &points {
-        if !layout.rhw && point.pos[2] < 0.0 {
-            continue;
-        }
-        let p = project(point);
-        ctx.pixel(p.x.round() as i32, p.y.round() as i32, p.z, &p, 1.0);
+    for p in &prepared.points {
+        ctx.pixel(p.x.round() as i32, p.y.round() as i32, p.z, p, 1.0);
     }
 }
 
@@ -1052,6 +1092,7 @@ impl RasterContext<'_, '_> {
 pub fn clear(target: &ComRef<Surface>, rects: &[D3dRect], flags: u32, color: u32, z: f32) {
     let start = std::time::Instant::now();
     clear_inner(target, rects, flags, color, z);
+    perf::op('C');
     perf::add(&perf::CLEAR_NS, start);
 }
 
@@ -1084,6 +1125,8 @@ fn clear_inner(target: &ComRef<Surface>, rects: &[D3dRect], flags: u32, color: u
     };
     if flags & 1 != 0 {
         let mut s = target.get().inner.lock();
+        s.cpu_access();
+        s.touch();
         let value = Codec::new(&s).encode(unpack_color(color));
         fill(&mut s, value);
     }

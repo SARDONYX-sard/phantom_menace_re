@@ -22,14 +22,29 @@ pub enum GameState {
     Failed(String),
 }
 
+/// A frame the GPU renderer drew, in a texture of the window's device.
+#[derive(Clone)]
+pub struct GpuFrame {
+    /// Changes when the texture behind `view` is replaced.
+    pub id: u64,
+    pub view: eframe::wgpu::TextureView,
+    pub width: usize,
+    pub height: usize,
+}
+
 struct Shared {
     frame: Option<Frame>,
+    gpu_frame: Option<GpuFrame>,
+    /// The latest frame came from the GPU renderer.
+    gpu_latest: bool,
     state: GameState,
     repaint: Option<eframe::egui::Context>,
 }
 
 static SHARED: Mutex<Shared> = Mutex::new(Shared {
     frame: None,
+    gpu_frame: None,
+    gpu_latest: false,
     state: GameState::Preparing,
     repaint: None,
 });
@@ -65,6 +80,7 @@ pub mod perf {
     pub static RASTER_NS: AtomicU64 = AtomicU64::new(0);
     pub static CLEAR_NS: AtomicU64 = AtomicU64::new(0);
     pub static PRESENT_NS: AtomicU64 = AtomicU64::new(0);
+    pub static READBACK_NS: AtomicU64 = AtomicU64::new(0);
     pub static DRAWS: AtomicU64 = AtomicU64::new(0);
     pub static FILL_NS: AtomicU64 = AtomicU64::new(0);
     /// The thread that rasterizes (set on the first draw).
@@ -74,6 +90,28 @@ pub mod perf {
     pub static IN_PX: AtomicU64 = AtomicU64::new(0);
 
     static WINDOW: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
+
+    /// Operations on render targets this frame, one letter each (runs
+    /// collapsed): D draw, C clear, B blt into, b bltfast into, f fill,
+    /// L lock, s used as a blt source, F flip.
+    static OPS: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
+
+    pub fn op(letter: char) {
+        let mut ops = OPS.lock().unwrap_or_else(|e| e.into_inner());
+        let current = &mut ops.0;
+        if current.len() < 4000 {
+            let repeat = current.ends_with(letter);
+            if !repeat {
+                current.push(letter);
+            } else if !current.ends_with('+') {
+                current.push('+');
+            }
+        }
+        if letter == 'F' {
+            let finished = std::mem::take(&mut ops.0);
+            ops.1 = finished;
+        }
+    }
 
     pub fn add(counter: &AtomicU64, since: Instant) {
         let ns = u64::try_from(since.elapsed().as_nanos()).unwrap_or(u64::MAX);
@@ -92,17 +130,20 @@ pub mod perf {
         let per = |c: &AtomicU64| c.swap(0, Ordering::Relaxed).checked_div(frames).unwrap_or(0);
         let ms = |c: &AtomicU64| c.swap(0, Ordering::Relaxed) as f64 / 1e6 / frames as f64;
         super::super::log::log!(
-            "perf: {:.1} fps, per frame: raster {:.1} ms (fill {:.1}), clear {:.1} ms, present {:.1} ms, {} draws, {} tris, {} box px, {} inside px",
+            "perf: {:.1} fps, per frame: raster {:.1} ms (fill {:.1}), clear {:.1} ms, present {:.1} ms, read back {:.1} ms, {} draws, {} tris, {} box px, {} inside px",
             frames as f64 / elapsed,
             ms(&RASTER_NS),
             ms(&FILL_NS),
             ms(&CLEAR_NS),
             ms(&PRESENT_NS),
+            ms(&READBACK_NS),
             per(&DRAWS),
             per(&TRIS),
             per(&BOX_PX),
             per(&IN_PX)
         );
+        let ops = OPS.lock().unwrap_or_else(|e| e.into_inner()).1.clone();
+        super::super::log::log!("perf: last frame ops: {ops}");
         *window = Some((Instant::now(), serial));
     }
 }
@@ -113,8 +154,30 @@ pub fn publish(frame: Frame) {
     perf::frame(serial);
     let mut shared = lock();
     shared.frame = Some(frame);
+    shared.gpu_latest = false;
     FRAME_SERIAL.fetch_add(1, Ordering::Release);
     request_repaint(&shared);
+}
+
+/// Publishes a frame drawn by the GPU renderer (game thread).
+pub fn publish_gpu(frame: GpuFrame) {
+    let serial = FRAME_SERIAL.load(Ordering::Relaxed);
+    perf::frame(serial);
+    let mut shared = lock();
+    shared.gpu_frame = Some(frame);
+    shared.gpu_latest = true;
+    FRAME_SERIAL.fetch_add(1, Ordering::Release);
+    request_repaint(&shared);
+}
+
+/// The latest GPU frame, when the latest frame came from the GPU.
+pub fn latest_gpu_frame() -> Option<GpuFrame> {
+    let shared = lock();
+    if shared.gpu_latest {
+        shared.gpu_frame.clone()
+    } else {
+        None
+    }
 }
 
 pub fn set_state(state: GameState) {

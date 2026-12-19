@@ -14,6 +14,8 @@ pub struct Settings {
     pub volume: u32,
     pub muted: bool,
     pub show_fps: bool,
+    /// GPU internal resolution as a multiple of the game's.
+    pub render_scale: u32,
 }
 
 impl Default for Settings {
@@ -22,6 +24,7 @@ impl Default for Settings {
             volume: 30,
             muted: false,
             show_fps: true,
+            render_scale: 2,
         }
     }
 }
@@ -43,6 +46,11 @@ pub fn load(data: &Path) -> Settings {
                     settings.volume = v.min(100);
                 }
             }
+            "render_scale" => {
+                if let Ok(v) = value.trim().parse::<u32>() {
+                    settings.render_scale = v.clamp(1, 8);
+                }
+            }
             "muted" => settings.muted = value.trim() == "1",
             "show_fps" => settings.show_fps = value.trim() == "1",
             _ => {}
@@ -56,10 +64,11 @@ pub fn save(settings: &Settings) {
         return;
     };
     let text = format!(
-        "volume={}\nmuted={}\nshow_fps={}\n",
+        "volume={}\nmuted={}\nshow_fps={}\nrender_scale={}\n",
         settings.volume,
         u8::from(settings.muted),
-        u8::from(settings.show_fps)
+        u8::from(settings.show_fps),
+        settings.render_scale
     );
     if let Err(e) = std::fs::write(path, text) {
         log!("settings: cannot write {}: {e}", path.display());

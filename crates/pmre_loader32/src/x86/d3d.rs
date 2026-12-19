@@ -53,6 +53,17 @@ fn new_handle() -> u32 {
 }
 
 /// The surface behind a texture handle.
+/// Draws through the GPU renderer, or the software rasterizer without one.
+fn draw(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Option<&[u16]>) {
+    if super::gpu::active() {
+        if let Some(prepared) = raster::prepare(state, prim, fvf, data, indices) {
+            super::gpu::draw(state, &prepared);
+        }
+    } else {
+        raster::draw(state, prim, fvf, data, indices);
+    }
+}
+
 pub fn texture_by_handle(handle: u32) -> Option<ComRef<Surface>> {
     TEXTURE_HANDLES
         .lock()
@@ -873,7 +884,7 @@ unsafe extern "system" fn dev_draw_primitive(
         unsafe { std::slice::from_raw_parts(vertices, stride.saturating_mul(count as usize)) };
     // SAFETY: `this` is live.
     let state = unsafe { dev(this) }.inner.lock();
-    raster::draw(&state, prim, fvf, data, None);
+    draw(&state, prim, fvf, data, None);
     S_OK
 }
 
@@ -903,7 +914,7 @@ unsafe extern "system" fn dev_draw_indexed_primitive(
     };
     // SAFETY: `this` is live.
     let state = unsafe { dev(this) }.inner.lock();
-    raster::draw(&state, prim, fvf, data, Some(index_data));
+    draw(&state, prim, fvf, data, Some(index_data));
     S_OK
 }
 
@@ -1345,6 +1356,9 @@ unsafe fn clear(
         .find(|(vp, _)| *vp == this as usize)
         .map(|(_, t)| t.clone());
     match target {
+        Some(target) if super::gpu::active() => {
+            super::gpu::clear(&target, &rect_list, flags, color, z);
+        }
         Some(target) => raster::clear(&target, &rect_list, flags, color, z),
         None => trace!("IDirect3DViewport3::Clear: viewport not attached to a device"),
     }
@@ -1544,6 +1558,7 @@ unsafe extern "system" fn tex_load(this: TexThis, source: *mut c_void) -> i32 {
             let mut dst_state = d.get().inner.lock();
             let n = dst_state.pixels.len().min(src_state.pixels.len());
             dst_state.pixels[..n].copy_from_slice(&src_state.pixels[..n]);
+            dst_state.touch();
             dst_state.src_key = src_state.src_key;
         }
         let next = |x: &ComRef<Surface>| x.get().inner.lock().attached.first().cloned();
