@@ -57,6 +57,7 @@ pub fn lookup(dll: &str, name: &str) -> Option<u32> {
         ("user32", "FindWindowA") => find_window_a as *const () as usize,
         ("user32", "SetCursorPos") => set_cursor_pos as *const () as usize,
         ("user32", "CreateWindowExA") => window::create_window_ex_a as *const () as usize,
+        ("user32", "CreateDialogParamA") => window::create_dialog_param_a as *const () as usize,
         ("user32", "ShowWindow") => window::show_window as *const () as usize,
         ("user32", "SetWindowPos") => window::set_window_pos as *const () as usize,
         ("user32", "SetForegroundWindow") => window::set_foreground_window as *const () as usize,
@@ -217,8 +218,17 @@ fn real_module_name(module: u32) -> String {
 unsafe extern "system" fn find_window_a(class: *const u8, title: *const u8) -> u32 {
     // SAFETY: arguments passed through unchanged; strings read for logging.
     unsafe {
-        let window =
-            windows_sys::Win32::UI::WindowsAndMessaging::FindWindowA(class, title) as usize as u32;
+        use windows_sys::Win32::UI::WindowsAndMessaging as wm;
+        let mut window = wm::FindWindowA(class, title) as usize as u32;
+        // Another loader instance's window is not ours: the game's
+        // multiple-instance check must only see windows of this process.
+        if window != 0 {
+            let mut pid = 0u32;
+            wm::GetWindowThreadProcessId(window as usize as _, &mut pid);
+            if pid != windows_sys::Win32::System::Threading::GetCurrentProcessId() {
+                window = 0;
+            }
+        }
         let show = |p: *const u8| text::cstr(p).map(text::decode);
         log!(
             "FindWindowA(class {:?}, title {:?}) -> {window:#x}",

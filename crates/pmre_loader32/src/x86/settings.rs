@@ -40,6 +40,8 @@ pub struct Settings {
     pub iso: Option<PathBuf>,
     /// Start `iso` as soon as the window opens.
     pub auto_start: bool,
+    /// Height in pixels of the game's Japanese text (subtitles, menus).
+    pub text_height: u32,
 }
 
 impl Default for Settings {
@@ -55,12 +57,22 @@ impl Default for Settings {
             game_resolution: None,
             iso: None,
             auto_start: true,
+            text_height: super::fonts::ORIGINAL_HEIGHT,
         }
     }
 }
 
 /// The game resolution in effect for this run (fixed at startup).
 static GAME_RESOLUTION: Mutex<Option<(u32, u32)>> = Mutex::new(None);
+
+/// Text height in effect for this run (fixed at startup).
+static TEXT_HEIGHT: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(super::fonts::ORIGINAL_HEIGHT);
+
+/// The game's text height for this run.
+pub fn text_height() -> u32 {
+    TEXT_HEIGHT.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 /// What the game should read for OBI.INI's `screen_width`/`screen_height`.
 pub fn game_resolution() -> Option<(u32, u32)> {
@@ -88,6 +100,9 @@ pub fn load(data: &Path) -> Settings {
                 "show_fps" => settings.show_fps = flag,
                 "fps60" => settings.fps60 = flag,
                 "auto_start" => settings.auto_start = flag,
+                "text_height" => {
+                    settings.text_height = number.map_or(settings.text_height, |v| v.clamp(10, 32));
+                }
                 "smooth" => settings.smooth = flag,
                 "keep_aspect" => settings.keep_aspect = flag,
                 "game_resolution" => {
@@ -101,6 +116,7 @@ pub fn load(data: &Path) -> Settings {
         }
     }
     *GAME_RESOLUTION.lock().unwrap_or_else(|e| e.into_inner()) = settings.game_resolution;
+    TEXT_HEIGHT.store(settings.text_height, std::sync::atomic::Ordering::Relaxed);
     settings
 }
 
@@ -112,12 +128,13 @@ pub fn save(settings: &Settings) {
         .game_resolution
         .map_or_else(|| "obi.ini".to_owned(), |(w, h)| format!("{w}x{h}"));
     let mut text = format!(
-        "volume={}\nmuted={}\nshow_fps={}\nfps60={}\nauto_start={}\nrender_scale={}\nsmooth={}\nkeep_aspect={}\ngame_resolution={}\n",
+        "volume={}\nmuted={}\nshow_fps={}\nfps60={}\nauto_start={}\ntext_height={}\nrender_scale={}\nsmooth={}\nkeep_aspect={}\ngame_resolution={}\n",
         settings.volume,
         u8::from(settings.muted),
         u8::from(settings.show_fps),
         u8::from(settings.fps60),
         u8::from(settings.auto_start),
+        settings.text_height,
         settings.render_scale,
         u8::from(settings.smooth),
         u8::from(settings.keep_aspect),

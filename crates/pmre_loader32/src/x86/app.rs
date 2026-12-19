@@ -153,6 +153,22 @@ impl LoaderApp {
                     });
                     ui.end_row();
 
+                    ui.label("Text size");
+                    ui.vertical(|ui| {
+                        ui.horizontal(|ui| {
+                            for (height, label) in [
+                                (13, "Original"),
+                                (16, "Large"),
+                                (20, "Larger"),
+                                (24, "Largest"),
+                            ] {
+                                ui.radio_value(&mut s.text_height, height, label);
+                            }
+                        });
+                        ui.small("Subtitles and menu text. Applies the next time the game starts.");
+                    });
+                    ui.end_row();
+
                     ui.label("Game resolution");
                     ui.vertical(|ui| {
                         egui::ComboBox::from_id_salt("game-resolution")
@@ -573,6 +589,9 @@ impl eframe::App for LoaderApp {
                 });
             });
         });
+        if let Some((w, h)) = super::script::take_resize() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(w, h)));
+        }
         if super::script::take_open_settings() {
             self.show_settings = true;
         }

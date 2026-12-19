@@ -90,6 +90,67 @@ pub unsafe extern "system" fn create_window_ex_a(
     hwnd
 }
 
+/// Modeless dialogs (Fontmake.dll's progress box) are created from a copy
+/// of their template without `WS_VISIBLE` and kept hidden like the game's
+/// own windows, so nothing pops up over the user's desktop.
+pub unsafe extern "system" fn create_dialog_param_a(
+    instance: usize,
+    template: *const u8,
+    parent: usize,
+    proc_: usize,
+    param: isize,
+) -> usize {
+    use windows_sys::Win32::System::LibraryLoader as ll;
+    // SAFETY: the resource is looked up in the module the caller names;
+    // the template is copied before it is changed.
+    let hwnd = unsafe {
+        let res = ll::FindResourceA(instance as _, template, 5 as _ /* RT_DIALOG */);
+        let data = if res.is_null() {
+            std::ptr::null()
+        } else {
+            ll::LockResource(ll::LoadResource(instance as _, res)).cast::<u8>()
+        };
+        let size = if res.is_null() {
+            0
+        } else {
+            ll::SizeofResource(instance as _, res) as usize
+        };
+        if data.is_null() || size < 16 {
+            log!("CreateDialogParamA: template not found, dialog not created");
+            return 0;
+        }
+        let mut copy = std::slice::from_raw_parts(data, size).to_vec();
+        // DLGTEMPLATEEX starts with dlgVer 1, signature 0xFFFF; its style
+        // is at offset 12. A plain DLGTEMPLATE has the style first.
+        let style_at = if copy[0..4] == [1, 0, 0xFF, 0xFF] {
+            12..16
+        } else {
+            0..4
+        };
+        let mut style = [0u8; 4];
+        style.copy_from_slice(&copy[style_at.clone()]);
+        let style = u32::from_le_bytes(style) & !WS_VISIBLE;
+        copy[style_at].copy_from_slice(&style.to_le_bytes());
+        // SAFETY: the DLGPROC pointer comes from the caller unchanged.
+        let proc_: wm::DLGPROC = std::mem::transmute(proc_);
+        wm::CreateDialogIndirectParamA(
+            instance as _,
+            copy.as_ptr().cast(),
+            parent as _,
+            proc_,
+            param,
+        ) as usize
+    };
+    if hwnd != 0 {
+        GAME_WINDOWS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(hwnd);
+        log!("CreateDialogParamA -> {hwnd:#x}, kept hidden");
+    }
+    hwnd
+}
+
 pub unsafe extern "system" fn show_window(hwnd: usize, command: i32) -> i32 {
     if is_game_window(hwnd) {
         // SW_HIDE (0) is passed on; anything that would show it is not.

@@ -125,6 +125,25 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     })
 }
 
+/// Logs whether DEP is off, as the game's exception handlers need.
+fn log_dep_policy() {
+    let mut flags = 0u32;
+    let mut permanent = 0;
+    // SAFETY: plain query with valid out pointers.
+    let ok = unsafe {
+        windows_sys::Win32::System::Threading::GetProcessDEPPolicy(
+            windows_sys::Win32::System::Threading::GetCurrentProcess(),
+            &mut flags,
+            &mut permanent,
+        )
+    };
+    if ok == 0 {
+        log!("DEP policy: unknown");
+    } else {
+        log!("DEP policy: flags {flags:#x} (0 = off), permanent {permanent}");
+    }
+}
+
 pub fn run() -> Result<(), Box<dyn Error>> {
     // SAFETY: plain Win32 call; failing just means there is no terminal.
     unsafe {
@@ -145,6 +164,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         modules::log_region(WMAIN_BASE, WMAIN_SIZE);
     }
     log!("data directory (saves, settings, logs): {}", data.display());
+    log_dep_policy();
     let settings = settings::load(&data);
     // An image on the command line starts at once; otherwise scripted runs
     // and the auto start setting start the remembered one.
@@ -388,7 +408,8 @@ fn start_game(
     vfs.mount_host(&format!("{INSTALL_ROOT}\\SAVE"), data.join("save"));
     vfs.mount_host(&format!("{INSTALL_ROOT}\\OBI.INI"), data.join("obi.ini"));
     let cache = data.join("cache");
-    fonts::mount(&mut vfs, &cache);
+    let text_height = settings::text_height();
+    fonts::mount(&mut vfs, &cache, text_height);
     // The game's scratch directory (decoded sounds and the like).
     let game_cache = cache.join("game");
     std::fs::create_dir_all(&game_cache)?;
@@ -409,7 +430,7 @@ fn start_game(
     });
     log!("virtual install {INSTALL_ROOT}, virtual CD {CD_ROOT}, command line {command_line}");
 
-    if let Err(e) = fonts::ensure(&cache) {
+    if let Err(e) = fonts::ensure(&cache, text_height) {
         log!("system font: {e}");
     }
 

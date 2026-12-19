@@ -12,6 +12,7 @@
 //! 47   settings           # open the settings window
 //! 48   mouse 40 -20       # relative mouse motion
 //! 49   click              # left button (`click 1`: right; optional hold ms)
+//! 49.5 resize 800 600     # resize the window's inside
 //! 50   pause              # hold the game (as the Pause button does)
 //! 55   resume
 //! 60   quit
@@ -25,6 +26,14 @@ use super::{input, present};
 
 /// A window screenshot the script asked for, taken by the window.
 static GUI_SHOT: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+/// A window size the script asked for, applied by the window.
+static RESIZE: std::sync::Mutex<Option<(f32, f32)>> = std::sync::Mutex::new(None);
+
+/// The window size the script asked for, if any (window thread).
+pub fn take_resize() -> Option<(f32, f32)> {
+    RESIZE.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
 
 static OPEN_SETTINGS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -49,6 +58,7 @@ enum Action {
     /// Opens the settings window.
     Settings,
     Pause(bool),
+    Resize(f32, f32),
     Mouse {
         dx: i32,
         dy: i32,
@@ -142,6 +152,15 @@ fn parse(text: &str) -> Result<Vec<Step>, String> {
                     hold: Duration::from_millis(hold),
                 }
             }
+            Some("resize") => {
+                let mut size = || {
+                    words
+                        .next()
+                        .and_then(|w| w.parse().ok())
+                        .ok_or_else(|| err("bad size"))
+                };
+                Action::Resize(size()?, size()?)
+            }
             Some("pause") => Action::Pause(true),
             Some("resume") => Action::Pause(false),
             Some("quit") => Action::Quit,
@@ -192,6 +211,10 @@ pub fn start(path: &Path) -> Result<(), String> {
                         present::wake_window();
                     }
                     Action::Pause(paused) => present::set_paused(paused),
+                    Action::Resize(w, h) => {
+                        *RESIZE.lock().unwrap_or_else(|e| e.into_inner()) = Some((w, h));
+                        present::wake_window();
+                    }
                     Action::Mouse { dx, dy } => input::inject_mouse_motion(dx, dy),
                     Action::Click { button, hold } => {
                         input::inject_mouse_button(button, true);

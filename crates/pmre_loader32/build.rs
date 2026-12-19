@@ -22,6 +22,11 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=/BASE:0x30000000");
         // Deterministic layout so the range above stays free at startup.
         println!("cargo:rustc-link-arg-bins=/DYNAMICBASE:NO");
+        // No DEP: the game's SEH handlers (_except_handler3 in WMAIN.EXE)
+        // live in memory the loader mapped, not in a registered image, and
+        // with DEP on Windows rejects them (0xC00001A5), so an exception the
+        // game would handle ends the process. 1999 code never expected DEP.
+        println!("cargo:rustc-link-arg-bins=/NXCOMPAT:NO");
         // A map file, for turning profiler addresses into function names.
         println!("cargo:rustc-link-arg-bins=/MAP");
     }
