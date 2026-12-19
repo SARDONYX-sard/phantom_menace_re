@@ -323,17 +323,14 @@ impl LoaderApp {
     /// In menus and cutscenes, where the game reads no mouse, the mouse
     /// works their keys: left click Enter, right click Escape, the wheel
     /// the up and down arrows. `response` is the game image's.
-    fn menu_mouse(&mut self, ctx: &egui::Context, response: &egui::Response) {
-        const DIK_ESCAPE: u8 = 0x01;
-        const DIK_RETURN: u8 = 0x1C;
-        const DIK_UP: u8 = 0xC8;
-        const DIK_DOWN: u8 = 0xD0;
-        /// Scroll distance (points) per arrow press: about one wheel notch.
-        const NOTCH: f32 = 40.0;
+    /// Releases the keys `menu_mouse` pressed once they were held 100 ms
+    /// (so the game sees them in a frame), or all of them at once when
+    /// `now_all`: a click that ends a conversation must not leave Enter
+    /// held into play, where it talks to whoever is near again.
+    fn release_menu_keys(&mut self, ctx: &egui::Context, now_all: bool) {
         let now = std::time::Instant::now();
-        // Release presses after 100 ms so the game sees them in a frame.
         self.menu_keys.retain(|&(dik, until)| {
-            let held = until > now;
+            let held = !now_all && until > now;
             if !held {
                 super::input::inject_key(dik, false);
             }
@@ -342,6 +339,22 @@ impl LoaderApp {
         if !self.menu_keys.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(20));
         }
+        if now_all && self.menu_button_down {
+            use super::tweaks::MENU_CURSOR_HOME as HOME;
+            use super::window as w;
+            w::post_mouse(w::WM_LBUTTONUP, 0, HOME.0, HOME.1);
+            self.menu_button_down = false;
+        }
+    }
+
+    fn menu_mouse(&mut self, ctx: &egui::Context, response: &egui::Response) {
+        const DIK_ESCAPE: u8 = 0x01;
+        const DIK_RETURN: u8 = 0x1C;
+        const DIK_UP: u8 = 0xC8;
+        const DIK_DOWN: u8 = 0xD0;
+        /// Scroll distance (points) per arrow press: about one wheel notch.
+        const NOTCH: f32 = 40.0;
+        let now = std::time::Instant::now();
         // Menus with their own arrow take the mouse itself; elsewhere a
         // click is Enter.
         let pointer = super::tweaks::menu_pointer_origin();
@@ -701,7 +714,9 @@ impl eframe::App for LoaderApp {
                             .inner;
                         let playing =
                             state == GameState::Running && !present::paused() && !self.scripted;
-                        match super::tweaks::game_uses_mouse() {
+                        let uses_mouse = super::tweaks::game_uses_mouse();
+                        self.release_menu_keys(&ctx, uses_mouse != Some(false) || !playing);
+                        match uses_mouse {
                             // In play a click gives the game the mouse.
                             Some(true) => {
                                 if playing && response.clicked() {
