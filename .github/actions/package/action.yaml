@@ -1,0 +1,29 @@
+name: Package
+description: >
+  Build phantom_menace_re.exe into stage/phantom_menace_re/ and, unless `pack`
+  is "false", zip that folder into dist/phantom_menace_re-windows-x86.zip.
+
+inputs:
+  pack:
+    description: >
+      "false" to leave the program in stage/phantom_menace_re/ unpacked, for
+      upload-artifact to zip itself.
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    # `cargo install-bin` (xtask) builds the release executable (static CRT,
+    # i686) and copies it into the folder.
+    - name: Build
+      shell: bash
+      run: cargo install-bin stage/phantom_menace_re --release --locked
+
+    - name: Pack
+      if: inputs.pack != 'false'
+      shell: bash
+      run: |
+        mkdir -p dist
+        (cd stage/phantom_menace_re && 7z a -tzip ../../dist/phantom_menace_re-windows-x86.zip . > /dev/null)
+        ls -l dist
