@@ -101,7 +101,9 @@ pub fn load(data: &Path) -> Settings {
                 "fps60" => settings.fps60 = flag,
                 "auto_start" => settings.auto_start = flag,
                 "text_height" => {
-                    settings.text_height = number.map_or(settings.text_height, |v| v.clamp(10, 32));
+                    settings.text_height = number.map_or(settings.text_height, |v| {
+                        v.clamp(10, super::fonts::MAX_HEIGHT)
+                    });
                 }
                 "smooth" => settings.smooth = flag,
                 "keep_aspect" => settings.keep_aspect = flag,

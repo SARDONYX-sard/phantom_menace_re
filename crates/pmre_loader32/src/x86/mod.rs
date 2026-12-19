@@ -72,6 +72,8 @@ struct Args {
     window: Option<[f32; 4]>,
     data: PathBuf,
     game_args: Vec<String>,
+    /// Only make the font files of this height from `iso`, then exit.
+    make_font: Option<u32>,
 }
 
 fn parse_args() -> Result<Args, Box<dyn Error>> {
@@ -84,6 +86,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     let mut software = false;
     let mut window = None;
     let mut no_autostart = false;
+    let mut make_font = None;
     let mut raw = std::env::args().skip(1);
     while let Some(arg) = raw.next() {
         match arg.as_str() {
@@ -97,6 +100,13 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
                 let text = raw.next().ok_or("--window needs x,y,w,h")?;
                 let parts: Vec<f32> = text.split(',').filter_map(|v| v.parse().ok()).collect();
                 window = <[f32; 4]>::try_from(parts).ok();
+            }
+            "--make-font" => {
+                make_font = Some(
+                    raw.next()
+                        .and_then(|v| v.parse().ok())
+                        .ok_or("--make-font needs a height")?,
+                );
             }
             "--data" => data = Some(PathBuf::from(raw.next().ok_or("--data needs a path")?)),
             "--" => {
@@ -122,6 +132,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
         window,
         data,
         game_args,
+        make_font,
     })
 }
 
@@ -157,6 +168,16 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let args = parse_args()?;
     std::fs::create_dir_all(&args.data)?;
     let data = args.data.canonicalize()?;
+    if let Some(height) = args.make_font {
+        log::init(&data.join("logs").join(format!("fontmake{height}.log")))?;
+        window::QUIET_DIALOGS.store(true, std::sync::atomic::Ordering::Relaxed);
+        let iso = args.iso.as_deref().ok_or("--make-font needs --iso")?;
+        let result = start_game(iso, &[], &data, Some(height));
+        if let Err(e) = &result {
+            log!("making {height} px font: {e}");
+        }
+        std::process::exit(i32::from(result.is_err()));
+    }
     log::init(&data.join("logs").join("loader32.log"))?;
     log!("pmre_loader32 {}", env!("CARGO_PKG_VERSION"));
     log!("reserved WMAIN.EXE range: {reservation}");
@@ -276,7 +297,7 @@ fn launch_with(iso: Option<PathBuf>) {
             };
             log!("image: {}", iso.display());
             *CURRENT_ISO.lock().unwrap_or_else(|e| e.into_inner()) = Some(iso.clone());
-            if let Err(e) = start_game(&iso, &config.game_args, &config.data) {
+            if let Err(e) = start_game(&iso, &config.game_args, &config.data, None) {
                 log!("game failed to start: {e}");
                 present::set_state(present::GameState::Failed(e.to_string()));
             }
@@ -355,10 +376,43 @@ fn publish_test_pattern() {
     log!("published test pattern");
 }
 
+/// Makes the font files of `height` in a separate loader process (Fontmake
+/// pumps window messages, which must not reach the running game), waiting
+/// for it to finish.
+pub fn make_font_in_child(height: u32) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let launch = LAUNCH.get().ok_or("not launched")?;
+    let iso = current_iso().ok_or("no disc image")?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    log!("system font: making {height} px in a helper process");
+    let status = std::process::Command::new(exe)
+        .arg("--make-font")
+        .arg(height.to_string())
+        .arg("--iso")
+        .arg(&iso)
+        .arg("--data")
+        .arg(&launch.data)
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_err(|e| format!("helper process: {e}"))?;
+    let cache = launch.data.join("cache");
+    if status.success() && fonts::complete(&cache, height) {
+        Ok(())
+    } else {
+        Err(format!("Fontmake could not make it ({status})"))
+    }
+}
+
+/// Starts the game, or with `make_font` only makes those font files.
 fn start_game(
     iso_path: &std::path::Path,
     game_args: &[String],
     data: &std::path::Path,
+    make_font: Option<u32>,
 ) -> Result<(), Box<dyn Error>> {
     let file =
         File::open(iso_path).map_err(|e| format!("cannot open {}: {e}", iso_path.display()))?;
@@ -379,6 +433,18 @@ fn start_game(
     let mut vfs = Vfs::new(&listing);
 
     let started = Instant::now();
+    if let Some(height) = make_font {
+        let cache = data.join("cache");
+        fonts::mount_for_making(&mut vfs, &cache, height);
+        state::init(state::State {
+            vfs,
+            registry: Registry::for_game(INSTALL_ROOT, CD_ROOT),
+            iso: file,
+            command_line: hle::c_string("fontmake"),
+            exe_path: String::new(),
+        });
+        return fonts::ensure(&cache, height).map_err(Into::into);
+    }
     let big_z_entry = iso.find("GAMEDATA/GOBS/BIG.Z")?;
     let big_z = iso.read_file(&big_z_entry)?;
     let archive = ZArchive::parse(&big_z)?;
@@ -408,8 +474,7 @@ fn start_game(
     vfs.mount_host(&format!("{INSTALL_ROOT}\\SAVE"), data.join("save"));
     vfs.mount_host(&format!("{INSTALL_ROOT}\\OBI.INI"), data.join("obi.ini"));
     let cache = data.join("cache");
-    let text_height = settings::text_height();
-    fonts::mount(&mut vfs, &cache, text_height);
+    fonts::mount(&mut vfs, &cache);
     // The game's scratch directory (decoded sounds and the like).
     let game_cache = cache.join("game");
     std::fs::create_dir_all(&game_cache)?;
@@ -430,9 +495,7 @@ fn start_game(
     });
     log!("virtual install {INSTALL_ROOT}, virtual CD {CD_ROOT}, command line {command_line}");
 
-    if let Err(e) = fonts::ensure(&cache, text_height) {
-        log!("system font: {e}");
-    }
+    fonts::prepare(&cache, settings::text_height());
 
     modules::load(&exe_path)?;
     tweaks::loaded();

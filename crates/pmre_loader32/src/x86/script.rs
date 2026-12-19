@@ -15,6 +15,7 @@
 //! 49.2 point 320 240      # window mouse message at game pixel (x, y)
 //! 49.3 tap 320 240        # window left click at game pixel (x, y)
 //! 49.4 arrow 400 300      # a menu's own arrow to game pixel (x, y)
+//! 49.5 textsize 20        # switch the running game's text size
 //! 49.5 resize 800 600     # resize the window's inside
 //! 50   pause              # hold the game (as the Pause button does)
 //! 55   resume
@@ -81,6 +82,8 @@ enum Action {
         x: i32,
         y: i32,
     },
+    /// Switches the running game's text size.
+    TextSize(u32),
     Quit,
 }
 
@@ -179,6 +182,12 @@ fn parse(text: &str) -> Result<Vec<Step>, String> {
                     tap: word == "tap",
                 }
             }
+            Some("textsize") => Action::TextSize(
+                words
+                    .next()
+                    .and_then(|w| w.parse().ok())
+                    .ok_or_else(|| err("bad size"))?,
+            ),
             Some("arrow") => {
                 let mut coord = || {
                     words
@@ -227,6 +236,7 @@ pub fn start(path: &Path) -> Result<(), String> {
                     std::thread::sleep(wait);
                 }
                 match step.action {
+                    Action::TextSize(height) => super::fonts::request(height),
                     Action::Arrow { x, y } => match super::tweaks::menu_pointer_origin() {
                         Some(origin) => super::window::menu_point_to(origin, (x, y)),
                         None => log!("script: arrow: no menu arrow up"),

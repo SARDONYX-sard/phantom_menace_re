@@ -1044,6 +1044,8 @@ unimplemented_method!(
 unsafe extern "system" fn flip(this: This, _target: *mut c_void, _flags: u32) -> i32 {
     // Pausing holds the game here, before any surface is locked.
     present::pause_point();
+    // A text size change takes effect between frames.
+    super::fonts::apply_pending();
     // SAFETY: `this` is live.
     let front = unsafe { me(this) };
     // The chain: front buffer, then each surface's flippable attachment.

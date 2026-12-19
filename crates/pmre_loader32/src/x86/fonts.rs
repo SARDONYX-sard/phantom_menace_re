@@ -7,6 +7,7 @@
 //! directory; the files are made once and reused.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use pmre_pe::ImportName;
 use pmre_vfs::{CD_ROOT, INSTALL_ROOT, Vfs};
@@ -24,6 +25,9 @@ const CAPTION: &[u8] = b"\x95\xcf\x8a\xb7\x92\x86\0";
 
 /// The installer's character height in pixels.
 pub const ORIGINAL_HEIGHT: u32 = 13;
+/// The largest height Fontmake can make: it packs the characters onto at
+/// most ten 256x256 pages, which 24 px overflows.
+pub const MAX_HEIGHT: u32 = 20;
 
 /// Cache file of one font height: the installer's size keeps its old name.
 fn cache_file(cache: &Path, height: u32, ext: &str) -> PathBuf {
@@ -35,8 +39,9 @@ fn cache_file(cache: &Path, height: u32, ext: &str) -> PathBuf {
     }
 }
 
-/// Maps `V:\TPM\SYSFONT.*` to the cache files of the chosen height.
-pub fn mount(vfs: &mut Vfs, cache: &Path, height: u32) {
+/// Maps `V:\TPM\SYSFONT.*` to the cache files of one height, for
+/// Fontmake to write them (the `--make-font` process).
+pub fn mount_for_making(vfs: &mut Vfs, cache: &Path, height: u32) {
     for ext in EXTENSIONS {
         vfs.mount_host(
             &format!("{INSTALL_ROOT}\\SYSFONT.{ext}"),
@@ -45,13 +50,162 @@ pub fn mount(vfs: &mut Vfs, cache: &Path, height: u32) {
     }
 }
 
+/// The game's font files: a copy of one height's, replaced to change the
+/// text size while the game runs.
+fn active_file(cache: &Path, ext: &str) -> PathBuf {
+    cache
+        .join("active")
+        .join(format!("sysfont.{}", ext.to_ascii_lowercase()))
+}
+
+static CACHE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Maps `V:\TPM\SYSFONT.*` to the active font files (the game process).
+pub fn mount(vfs: &mut Vfs, cache: &Path) {
+    let _ = CACHE.set(cache.to_path_buf());
+    for ext in EXTENSIONS {
+        vfs.mount_host(
+            &format!("{INSTALL_ROOT}\\SYSFONT.{ext}"),
+            active_file(cache, ext),
+        );
+    }
+}
+
+/// Whether the cache has every file of `height`.
+pub fn complete(cache: &Path, height: u32) -> bool {
+    EXTENSIONS
+        .iter()
+        .all(|ext| std::fs::metadata(cache_file(cache, height, ext)).is_ok_and(|m| m.len() > 0))
+}
+
+/// Makes `height` the game's font files.
+pub fn activate(cache: &Path, height: u32) -> Result<(), String> {
+    let dir = cache.join("active");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    for ext in EXTENSIONS {
+        let to = active_file(cache, ext);
+        std::fs::copy(cache_file(cache, height, ext), &to)
+            .map_err(|e| format!("{}: {e}", to.display()))?;
+    }
+    log!("system font: {height} px active");
+    Ok(())
+}
+
+/// The font files of `height` at game start: made by a `--make-font`
+/// process when missing, the original size if that fails.
+pub fn prepare(cache: &Path, height: u32) {
+    let height = if complete(cache, height) {
+        height
+    } else {
+        match super::make_font_in_child(height) {
+            Ok(()) => height,
+            Err(e) => {
+                log!("system font: {height} px: {e}");
+                ORIGINAL_HEIGHT
+            }
+        }
+    };
+    if height == ORIGINAL_HEIGHT
+        && !complete(cache, height)
+        && let Err(e) = super::make_font_in_child(height)
+    {
+        log!("system font: {e}");
+    }
+    if let Err(e) = activate(cache, height) {
+        log!("system font: {e}");
+    }
+    APPLIED.store(height, Ordering::Relaxed);
+}
+
+/// Text size changes while the game runs: the size asked for (0: none),
+/// the size the game shows, and what the window reports.
+static PENDING: AtomicU32 = AtomicU32::new(0);
+static APPLIED: AtomicU32 = AtomicU32::new(0);
+static STATUS: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+fn set_status(text: String) {
+    *STATUS.lock().unwrap_or_else(|e| e.into_inner()) = text;
+}
+
+/// A line for the settings window about the last text size change.
+pub fn status() -> String {
+    STATUS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// The size the game shows now (0 before the game starts).
+pub fn applied() -> u32 {
+    APPLIED.load(Ordering::Relaxed)
+}
+
+/// Asks for text of `height` while the game runs: the files are made in
+/// the background if needed, then the game thread switches at its next
+/// frame. Window thread.
+pub fn request(height: u32) {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    let Some(cache) = CACHE.get() else {
+        return;
+    };
+    if complete(cache, height) {
+        PENDING.store(height, Ordering::Relaxed);
+        return;
+    }
+    if BUSY.swap(true, Ordering::Relaxed) {
+        set_status("Still making another size; choose again when it is done.".into());
+        return;
+    }
+    set_status(format!(
+        "Making {height} px characters (about half a minute)..."
+    ));
+    let spawned = std::thread::Builder::new()
+        .name("fontmake".into())
+        .spawn(move || {
+            match super::make_font_in_child(height) {
+                Ok(()) => {
+                    set_status(String::new());
+                    PENDING.store(height, Ordering::Relaxed);
+                }
+                Err(e) => {
+                    log!("system font: {height} px: {e}");
+                    set_status(format!("{height} px could not be made: {e}"));
+                }
+            }
+            BUSY.store(false, Ordering::Relaxed);
+        });
+    if spawned.is_err() {
+        BUSY.store(false, Ordering::Relaxed);
+    }
+}
+
+/// Switches the game to a requested text size. Game thread, between frames.
+pub fn apply_pending() {
+    let height = PENDING.swap(0, Ordering::Relaxed);
+    if height == 0 || height == APPLIED.load(Ordering::Relaxed) {
+        return;
+    }
+    let Some(cache) = CACHE.get() else {
+        return;
+    };
+    if let Err(e) = activate(cache, height) {
+        log!("system font: {e}");
+        set_status(format!("{height} px: {e}"));
+        return;
+    }
+    match super::tweaks::reload_fonts() {
+        Ok(count) => {
+            log!("system font: reopened {count} fonts at {height} px");
+            APPLIED.store(height, Ordering::Relaxed);
+        }
+        Err(e) => {
+            log!("system font: reopening: {e}");
+            set_status(format!("Could not switch the text size: {e}"));
+        }
+    }
+}
+
 /// Generates the font files unless the cache already has them. Must run
 /// after [`super::state::init`], on the game thread.
 pub fn ensure(cache: &Path, height: u32) -> Result<(), String> {
-    let complete = EXTENSIONS
-        .iter()
-        .all(|ext| std::fs::metadata(cache_file(cache, height, ext)).is_ok_and(|m| m.len() > 0));
-    if complete {
+    if complete(cache, height) {
         log!("system font: using cached files in {}", cache.display());
         return Ok(());
     }

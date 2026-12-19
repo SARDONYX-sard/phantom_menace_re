@@ -33,6 +33,8 @@ pub struct LoaderApp {
     menu_pointer_at: Option<(i32, i32)>,
     /// A left press was sent to a menu and awaits its release.
     menu_button_down: bool,
+    /// The text size last asked of the running game.
+    text_asked: u32,
     /// A Reset, Stop or disc change waiting for confirmation.
     confirm: Option<Confirm>,
     /// Why the last relaunch failed.
@@ -48,6 +50,7 @@ enum Confirm {
 
 impl LoaderApp {
     pub fn new(cc: &eframe::CreationContext<'_>, settings: Settings, scripted: bool) -> Self {
+        let text_asked = settings.text_height;
         present::set_repaint_context(cc.egui_ctx.clone());
         if let Some(rs) = &cc.wgpu_render_state {
             super::gpu::init(&rs.device, &rs.queue);
@@ -76,6 +79,7 @@ impl LoaderApp {
             menu_wheel: 0.0,
             menu_pointer_at: None,
             menu_button_down: false,
+            text_asked,
             confirm: None,
             error: None,
         }
@@ -165,13 +169,20 @@ impl LoaderApp {
                             for (height, label) in [
                                 (13, "Original"),
                                 (16, "Large"),
-                                (20, "Larger"),
-                                (24, "Largest"),
+                                (18, "Larger"),
+                                (20, "Largest"),
                             ] {
                                 ui.radio_value(&mut s.text_height, height, label);
                             }
                         });
-                        ui.small("Subtitles and menu text. Applies the next time the game starts.");
+                        ui.small(
+                            "Subtitles and menu text. A size is made once (about half a\n\
+                             minute); after that it switches at once.",
+                        );
+                        let status = super::fonts::status();
+                        if !status.is_empty() {
+                            ui.small(status);
+                        }
                     });
                     ui.end_row();
 
@@ -684,6 +695,11 @@ impl eframe::App for LoaderApp {
         }
         self.confirm_window(&ctx);
         super::gpu::set_scale(self.settings.render_scale);
+        // The running game switches its text size on the fly.
+        if self.settings.text_height != self.text_asked && super::fonts::applied() != 0 {
+            self.text_asked = self.settings.text_height;
+            super::fonts::request(self.text_asked);
+        }
         super::tweaks::set_fps60(self.settings.fps60);
         if self.settings != before && !self.scripted {
             dsound::set_master(self.settings.volume, self.settings.muted);

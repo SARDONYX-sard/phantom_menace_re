@@ -145,3 +145,100 @@ pub fn menu_pointer_origin() -> Option<(i32, i32)> {
         Some((x, y))
     }
 }
+
+/// The game's font table: 16 slots of 0x48 bytes. A slot holds the glyph
+/// sprites (`+0`, from `SYSFONT.SPR`), a second sprite resource (`+4`),
+/// the character data (`+8`, from `.NDX` and `.GCF`; zero when the slot
+/// is free) and drawing state set by the game (`+0x0C` to `+0x44`).
+const FONT_SLOTS: u32 = 0x006D_8440;
+const FONT_SLOT_SIZE: usize = 0x48;
+const FONT_SLOT_COUNT: usize = 16;
+/// The selected slot's address, or zero.
+const FONT_SELECTED: u32 = 0x006D_88C0;
+/// `int font_open(const char *name)`: fills the first free slot.
+const FONT_OPEN: u32 = 0x0046_AE5D;
+/// `void font_close(int slot)`.
+const FONT_CLOSE: u32 = 0x0046_B44C;
+/// `node *resource_find(void *data)`: the resource cache entry of loaded
+/// data. An entry keeps a reference count at `+0x1E`; flag 1 at `+0x1C`
+/// makes the last release drop it from the cache (otherwise it stays).
+const RESOURCE_FIND: u32 = 0x0047_3A08;
+/// "sysfont", the only font the game opens.
+const FONT_NAME: u32 = 0x004A_E8EC;
+
+/// Reopens every open font from the (now replaced) font files, keeping
+/// each in its slot with the game's drawing state, so text changes size
+/// without a restart. Game thread only, between frames.
+pub fn reload_fonts() -> Result<usize, String> {
+    let base = BASE.load(Ordering::Relaxed);
+    if base == 0 {
+        return Err("the game is not loaded".into());
+    }
+    let at = |va: u32| base.wrapping_add(va.wrapping_sub(PREFERRED_BASE)) as usize;
+    let slot_at = |i: usize| at(FONT_SLOTS).wrapping_add(i.wrapping_mul(FONT_SLOT_SIZE)) as *mut u8;
+    type Open = unsafe extern "C" fn(*const u8) -> i32;
+    type Close = unsafe extern "C" fn(i32);
+    type Find = unsafe extern "C" fn(usize) -> *mut u8;
+    // SAFETY: `write` verified the executable; these are its font
+    // functions (cdecl) and its font table, used on the game thread
+    // between frames, where the game itself opens and closes fonts.
+    unsafe {
+        let open: Open = std::mem::transmute(at(FONT_OPEN));
+        let close: Close = std::mem::transmute(at(FONT_CLOSE));
+        let find: Find = std::mem::transmute(at(RESOURCE_FIND));
+        let selected = std::ptr::read_volatile(at(FONT_SELECTED) as *const usize);
+        let mut saved = Vec::new();
+        for i in 0..FONT_SLOT_COUNT {
+            let slot = slot_at(i);
+            if std::ptr::read_volatile(slot.add(8).cast::<u32>()) == 0 {
+                continue;
+            }
+            let mut copy = [0u8; FONT_SLOT_SIZE];
+            std::ptr::copy_nonoverlapping(slot, copy.as_mut_ptr(), FONT_SLOT_SIZE);
+            // The second resource is kept as it is: not released here,
+            // put back after the reopen.
+            std::ptr::write_volatile(slot.add(4).cast::<u32>(), 0);
+            // The cached glyphs must go with the last close, so the reopen
+            // reads the new SYSFONT.SPR.
+            let glyphs = std::ptr::read_volatile(slot.cast::<usize>());
+            let node = if glyphs == 0 {
+                std::ptr::null_mut()
+            } else {
+                find(glyphs)
+            };
+            if !node.is_null() {
+                let flags = node.add(0x1C).cast::<u16>();
+                std::ptr::write_volatile(flags, std::ptr::read_volatile(flags) | 1);
+            }
+            saved.push((i, copy));
+        }
+        for &(i, _) in &saved {
+            close(i32::try_from(i).unwrap_or(-1));
+        }
+        let name = at(FONT_NAME) as *const u8;
+        for (i, copy) in &saved {
+            let got = open(name);
+            if usize::try_from(got).ok() != Some(*i) {
+                return Err(format!("font slot {i} reopened as {got}"));
+            }
+            // Keep the new glyphs (+0) and characters (+8); everything
+            // else is the game's.
+            let slot = slot_at(*i);
+            std::ptr::copy_nonoverlapping(copy.as_ptr().add(4), slot.add(4), 4);
+            std::ptr::copy_nonoverlapping(
+                copy.as_ptr().add(12),
+                slot.add(12),
+                FONT_SLOT_SIZE.wrapping_sub(12),
+            );
+        }
+        std::ptr::write_volatile(at(FONT_SELECTED) as *mut usize, selected);
+        for (i, copy) in &saved {
+            let old = usize::from_le_bytes([copy[0], copy[1], copy[2], copy[3]]);
+            let new = std::ptr::read_volatile(slot_at(*i).cast::<usize>());
+            if old == new && !find(new).is_null() {
+                log!("font slot {i}: the glyphs stayed cached (still in use elsewhere)");
+            }
+        }
+        Ok(saved.len())
+    }
+}
