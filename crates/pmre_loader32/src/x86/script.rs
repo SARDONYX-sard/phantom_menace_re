@@ -17,6 +17,7 @@
 //! 49.4 arrow 400 300      # a menu's own arrow to game pixel (x, y)
 //! 49.5 textsize 20        # switch the running game's text size
 //! 49.6 exporttext         # write translation.original.json
+//! 49.7 font 18 メイリオ     # switch the text to a size and Windows font
 //! 49.5 resize 800 600     # resize the window's inside
 //! 50   pause              # hold the game (as the Pause button does)
 //! 55   resume
@@ -87,6 +88,8 @@ enum Action {
     TextSize(u32),
     /// Exports the game text.
     ExportText,
+    /// Switches the running game's text font.
+    Font(super::fonts::Font),
     Quit,
 }
 
@@ -186,6 +189,17 @@ fn parse(text: &str) -> Result<Vec<Step>, String> {
                 }
             }
             Some("exporttext") => Action::ExportText,
+            Some("font") => {
+                let height = words
+                    .next()
+                    .and_then(|w| w.parse().ok())
+                    .ok_or_else(|| err("bad size"))?;
+                let face = words.collect::<Vec<_>>().join(" ");
+                Action::Font(super::fonts::Font {
+                    height,
+                    face: (!face.is_empty()).then_some(face),
+                })
+            }
             Some("textsize") => Action::TextSize(
                 words
                     .next()
@@ -240,7 +254,16 @@ pub fn start(path: &Path) -> Result<(), String> {
                     std::thread::sleep(wait);
                 }
                 match step.action {
-                    Action::TextSize(height) => super::fonts::request(height),
+                    Action::TextSize(height) => {
+                        super::fonts::request(super::fonts::Font { height, face: None })
+                    }
+                    Action::Font(font) => {
+                        log!(
+                            "script: {} installed Japanese fonts",
+                            super::fonts::installed_faces().len()
+                        );
+                        super::fonts::request(font);
+                    }
                     Action::ExportText => {
                         if let Some(data) = super::data_dir() {
                             super::translation::export(&data);

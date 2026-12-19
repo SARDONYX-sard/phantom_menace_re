@@ -7,7 +7,7 @@
 //! directory; the files are made once and reused.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use pmre_pe::ImportName;
 use pmre_vfs::{CD_ROOT, INSTALL_ROOT, Vfs};
@@ -19,7 +19,8 @@ const EXTENSIONS: [&str; 3] = ["SPR", "GCF", "NDX"];
 
 /// Font face names to try, in order, as the installer passed them
 /// (Shift-JIS, separated by 0x01): MS UI Gothic, ＭＳ Ｐゴシック, ＭＳ ゴシック.
-const FACES: &[u8] = b"MS UI Gothic\x01\x82l\x82r \x82o\x83S\x83V\x83b\x83N\x01\x82l\x82r \x83S\x83V\x83b\x83N\x01\0";
+const FACES: &[u8] =
+    b"MS UI Gothic\x01\x82l\x82r \x82o\x83S\x83V\x83b\x83N\x01\x82l\x82r \x83S\x83V\x83b\x83N\x01";
 /// "変換中" ("converting"), the progress caption the installer passed.
 const CAPTION: &[u8] = b"\x95\xcf\x8a\xb7\x92\x86\0";
 
@@ -95,35 +96,69 @@ pub fn list_file() -> Option<&'static Path> {
     CHAR_LIST.get().and_then(|l| l.file.as_deref())
 }
 
-/// Cache file of one font height (and character list): the installer's
-/// size and list keep its old name.
-fn cache_file(cache: &Path, height: u32, ext: &str) -> PathBuf {
-    let ext = ext.to_ascii_lowercase();
-    let tag = tag();
-    if height == ORIGINAL_HEIGHT {
-        cache.join(format!("sysfont{tag}.{ext}"))
-    } else {
-        cache.join(format!("sysfont{height}{tag}.{ext}"))
+/// A font to make: character height and Windows font face (None: the
+/// installer's faces, MS UI Gothic first).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Font {
+    pub height: u32,
+    pub face: Option<String>,
+}
+
+impl Font {
+    fn describe(&self) -> String {
+        match &self.face {
+            Some(face) => format!("{} px {face}", self.height),
+            None => format!("{} px", self.height),
+        }
+    }
+
+    /// The faces Fontmake tries, in order (Shift-JIS, 0x01 after each).
+    fn faces(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        if let Some(face) = &self.face {
+            out.extend_from_slice(&super::translation::encode(face).0);
+            out.push(1);
+        }
+        out.extend_from_slice(FACES);
+        out
     }
 }
 
-/// Maps `V:\TPM\SYSFONT.*` to the cache files of one height, for
-/// Fontmake to write them (the `--make-font` process), and the extended
-/// character list if there is one.
-pub fn mount_for_making(vfs: &mut Vfs, cache: &Path, height: u32) {
+/// Cache file of one font (and character list): the installer's size,
+/// face and list keep its old name.
+fn cache_file(cache: &Path, font: &Font, ext: &str) -> PathBuf {
+    let ext = ext.to_ascii_lowercase();
+    let list = tag();
+    let face = font
+        .face
+        .as_ref()
+        .map(|f| format!("-f{:08x}", hash(f.as_bytes()) & 0xffff_ffff))
+        .unwrap_or_default();
+    let height = if font.height == ORIGINAL_HEIGHT {
+        String::new()
+    } else {
+        font.height.to_string()
+    };
+    cache.join(format!("sysfont{height}{list}{face}.{ext}"))
+}
+
+/// Maps `V:\TPM\SYSFONT.*` to the cache files of one font, for Fontmake
+/// to write them (the `--make-font` process), and the extended character
+/// list if there is one.
+pub fn mount_for_making(vfs: &mut Vfs, cache: &Path, font: &Font) {
     if let Some(list) = list_file() {
         vfs.mount_host(&format!("{INSTALL_ROOT}\\FONTLIST.BIN"), list.to_path_buf());
     }
     for ext in EXTENSIONS {
         vfs.mount_host(
             &format!("{INSTALL_ROOT}\\SYSFONT.{ext}"),
-            cache_file(cache, height, ext),
+            cache_file(cache, font, ext),
         );
     }
 }
 
-/// The game's font files: a copy of one height's, replaced to change the
-/// text size while the game runs.
+/// The game's font files: a copy of one font's, replaced to change the
+/// text while the game runs.
 fn active_file(cache: &Path, ext: &str) -> PathBuf {
     cache
         .join("active")
@@ -143,102 +178,110 @@ pub fn mount(vfs: &mut Vfs, cache: &Path) {
     }
 }
 
-/// Whether the cache has every file of `height`.
-pub fn complete(cache: &Path, height: u32) -> bool {
+/// Whether the cache has every file of `font`.
+pub fn complete(cache: &Path, font: &Font) -> bool {
     EXTENSIONS
         .iter()
-        .all(|ext| std::fs::metadata(cache_file(cache, height, ext)).is_ok_and(|m| m.len() > 0))
+        .all(|ext| std::fs::metadata(cache_file(cache, font, ext)).is_ok_and(|m| m.len() > 0))
 }
 
-/// Makes `height` the game's font files.
-pub fn activate(cache: &Path, height: u32) -> Result<(), String> {
+/// Makes `font` the game's font files.
+pub fn activate(cache: &Path, font: &Font) -> Result<(), String> {
     let dir = cache.join("active");
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for ext in EXTENSIONS {
         let to = active_file(cache, ext);
-        std::fs::copy(cache_file(cache, height, ext), &to)
+        std::fs::copy(cache_file(cache, font, ext), &to)
             .map_err(|e| format!("{}: {e}", to.display()))?;
     }
-    log!("system font: {height} px active");
+    log!("system font: {} active", font.describe());
     Ok(())
 }
 
-/// The font files of `height` at game start: made by a `--make-font`
-/// process when missing, the original size if that fails.
-pub fn prepare(cache: &Path, height: u32) {
-    let height = if complete(cache, height) {
-        height
+/// The font files at game start: made by a `--make-font` process when
+/// missing, the installer's font if that fails.
+pub fn prepare(cache: &Path, font: Font) {
+    let font = if complete(cache, &font) {
+        font
     } else {
-        match super::make_font_in_child(height) {
-            Ok(()) => height,
+        match super::make_font_in_child(&font) {
+            Ok(()) => font,
             Err(e) => {
-                log!("system font: {height} px: {e}");
-                ORIGINAL_HEIGHT
+                log!("system font: {}: {e}", font.describe());
+                Font {
+                    height: ORIGINAL_HEIGHT,
+                    face: None,
+                }
             }
         }
     };
-    if height == ORIGINAL_HEIGHT
-        && !complete(cache, height)
-        && let Err(e) = super::make_font_in_child(height)
+    if !complete(cache, &font)
+        && let Err(e) = super::make_font_in_child(&font)
     {
         log!("system font: {e}");
     }
-    if let Err(e) = activate(cache, height) {
+    if let Err(e) = activate(cache, &font) {
         log!("system font: {e}");
     }
-    APPLIED.store(height, Ordering::Relaxed);
+    *APPLIED.lock().unwrap_or_else(|e| e.into_inner()) = Some(font);
 }
 
-/// Text size changes while the game runs: the size asked for (0: none),
-/// the size the game shows, and what the window reports.
-static PENDING: AtomicU32 = AtomicU32::new(0);
-static APPLIED: AtomicU32 = AtomicU32::new(0);
+/// Font changes while the game runs: the font asked for, the font the
+/// game shows, and what the window reports.
+static PENDING: std::sync::Mutex<Option<Font>> = std::sync::Mutex::new(None);
+static APPLIED: std::sync::Mutex<Option<Font>> = std::sync::Mutex::new(None);
 static STATUS: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
 fn set_status(text: String) {
     *STATUS.lock().unwrap_or_else(|e| e.into_inner()) = text;
 }
 
-/// A line for the settings window about the last text size change.
+fn set_pending(font: Font) {
+    *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(font);
+}
+
+/// A line for the settings window about the last font change.
 pub fn status() -> String {
     STATUS.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
-/// The size the game shows now (0 before the game starts).
-pub fn applied() -> u32 {
-    APPLIED.load(Ordering::Relaxed)
+/// Whether the game has started with its fonts.
+pub fn started() -> bool {
+    APPLIED.lock().unwrap_or_else(|e| e.into_inner()).is_some()
 }
 
-/// Asks for text of `height` while the game runs: the files are made in
-/// the background if needed, then the game thread switches at its next
-/// frame. Window thread.
-pub fn request(height: u32) {
+/// Asks for `font` while the game runs: the files are made in the
+/// background if needed, then the game thread switches at its next frame.
+/// Window thread.
+pub fn request(font: Font) {
     static BUSY: AtomicBool = AtomicBool::new(false);
     let Some(cache) = CACHE.get() else {
         return;
     };
-    if complete(cache, height) {
-        PENDING.store(height, Ordering::Relaxed);
+    if complete(cache, &font) {
+        set_status(String::new());
+        set_pending(font);
         return;
     }
     if BUSY.swap(true, Ordering::Relaxed) {
-        set_status("Still making another size; choose again when it is done.".into());
+        set_status("Still making another font; choose again when it is done.".into());
         return;
     }
     set_status(format!(
-        "Making {height} px characters (about half a minute)..."
+        "Making {} characters (about half a minute)...",
+        font.describe()
     ));
     let spawned = std::thread::Builder::new()
         .name("fontmake".into())
         .spawn(move || {
-            match super::make_font_in_child(height) {
+            match super::make_font_in_child(&font) {
                 Ok(()) => {
                     set_status(String::new());
-                    PENDING.store(height, Ordering::Relaxed);
+                    set_pending(font);
                 }
                 Err(e) => {
-                    log!("system font: {height} px: {e}");
-                    set_status(format!("{height} px could not be made: {e}"));
+                    log!("system font: {}: {e}", font.describe());
+                    set_status(format!("{} could not be made: {e}", font.describe()));
                 }
             }
             BUSY.store(false, Ordering::Relaxed);
@@ -248,41 +291,97 @@ pub fn request(height: u32) {
     }
 }
 
-/// Switches the game to a requested text size. Game thread, between frames.
+/// Switches the game to a requested font. Game thread, between frames.
 pub fn apply_pending() {
-    let height = PENDING.swap(0, Ordering::Relaxed);
-    if height == 0 || height == APPLIED.load(Ordering::Relaxed) {
+    let Some(font) = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+        return;
+    };
+    let mut applied = APPLIED.lock().unwrap_or_else(|e| e.into_inner());
+    if applied.as_ref() == Some(&font) {
         return;
     }
     let Some(cache) = CACHE.get() else {
         return;
     };
-    if let Err(e) = activate(cache, height) {
+    if let Err(e) = activate(cache, &font) {
         log!("system font: {e}");
-        set_status(format!("{height} px: {e}"));
+        set_status(format!("{}: {e}", font.describe()));
         return;
     }
     match super::tweaks::reload_fonts() {
         Ok(count) => {
-            log!("system font: reopened {count} fonts at {height} px");
-            APPLIED.store(height, Ordering::Relaxed);
+            log!("system font: reopened {count} fonts as {}", font.describe());
+            *applied = Some(font);
         }
         Err(e) => {
             log!("system font: reopening: {e}");
-            set_status(format!("Could not switch the text size: {e}"));
+            set_status(format!("Could not switch the font: {e}"));
         }
     }
 }
 
+/// Installed font faces with Japanese characters, by name (for the
+/// settings window; vertical `@` faces and names without a Shift-JIS form
+/// left out).
+pub fn installed_faces() -> &'static [String] {
+    use windows_sys::Win32::Graphics::Gdi::{
+        EnumFontFamiliesExW, GetDC, LOGFONTW, ReleaseDC, SHIFTJIS_CHARSET, TEXTMETRICW,
+    };
+    static FACES_FOUND: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    unsafe extern "system" fn each(
+        font: *const LOGFONTW,
+        _metrics: *const TEXTMETRICW,
+        _kind: u32,
+        list: isize,
+    ) -> i32 {
+        // SAFETY: GDI passes a valid LOGFONTW; `list` is the Vec below.
+        unsafe {
+            let names = &mut *(list as *mut Vec<String>);
+            let raw = &(*font).lfFaceName;
+            let len = raw.iter().position(|&c| c == 0).unwrap_or(raw.len());
+            let name = String::from_utf16_lossy(&raw[..len]);
+            if !name.starts_with('@') && !super::translation::encode(&name).1 {
+                names.push(name);
+            }
+        }
+        1
+    }
+    FACES_FOUND.get_or_init(|| {
+        let mut names: Vec<String> = Vec::new();
+        // SAFETY: a screen DC, released below; the callback only touches
+        // `names`, which outlives the call.
+        unsafe {
+            let dc = GetDC(std::ptr::null_mut());
+            let mut query: LOGFONTW = std::mem::zeroed();
+            query.lfCharSet = SHIFTJIS_CHARSET;
+            EnumFontFamiliesExW(
+                dc,
+                &query,
+                Some(each),
+                std::ptr::from_mut(&mut names) as isize,
+                0,
+            );
+            ReleaseDC(std::ptr::null_mut(), dc);
+        }
+        names.sort();
+        names.dedup();
+        names
+    })
+}
+
 /// Generates the font files unless the cache already has them. Must run
 /// after [`super::state::init`], on the game thread.
-pub fn ensure(cache: &Path, height: u32) -> Result<(), String> {
-    if complete(cache, height) {
+pub fn ensure(cache: &Path, font: &Font) -> Result<(), String> {
+    let height = font.height;
+    if complete(cache, font) {
         log!("system font: using cached files in {}", cache.display());
         return Ok(());
     }
     std::fs::create_dir_all(cache).map_err(|e| format!("{}: {e}", cache.display()))?;
-    log!("system font: generating {height} px characters with Fontmake.dll");
+    log!(
+        "system font: generating {} characters with Fontmake.dll",
+        font.describe()
+    );
 
     let dll = format!("{CD_ROOT}\\Install\\Fontmake.dll");
     let base = modules::load(&dll)?;
@@ -296,6 +395,8 @@ pub fn ensure(cache: &Path, height: u32) -> Result<(), String> {
     )?;
     let out_dir = format!("{INSTALL_ROOT}\\\0");
     let base_name = b"sysfont\0";
+    let mut faces = font.faces();
+    faces.push(0);
     let list = if list_file().is_some() {
         format!("{INSTALL_ROOT}\\FONTLIST.BIN\0")
     } else {
@@ -326,7 +427,7 @@ pub fn ensure(cache: &Path, height: u32) -> Result<(), String> {
             out_dir.as_ptr(),
             base_name.as_ptr(),
             list.as_ptr(),
-            FACES.as_ptr(),
+            faces.as_ptr(),
             height,
             1,
             128,
@@ -337,7 +438,7 @@ pub fn ensure(cache: &Path, height: u32) -> Result<(), String> {
     let missing: Vec<&str> = EXTENSIONS
         .iter()
         .copied()
-        .filter(|ext| !std::fs::metadata(cache_file(cache, height, ext)).is_ok_and(|m| m.len() > 0))
+        .filter(|ext| !std::fs::metadata(cache_file(cache, font, ext)).is_ok_and(|m| m.len() > 0))
         .collect();
     if missing.is_empty() {
         Ok(())

@@ -77,6 +77,8 @@ struct Args {
     make_font: Option<u32>,
     /// The character list for `make_font`, if not the disc's.
     font_list: Option<PathBuf>,
+    /// The font face for `make_font`, if not the installer's.
+    font_face: Option<String>,
 }
 
 fn parse_args() -> Result<Args, Box<dyn Error>> {
@@ -91,6 +93,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     let mut no_autostart = false;
     let mut make_font = None;
     let mut font_list = None;
+    let mut font_face = None;
     let mut raw = std::env::args().skip(1);
     while let Some(arg) = raw.next() {
         match arg.as_str() {
@@ -115,6 +118,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
             "--font-list" => {
                 font_list = Some(PathBuf::from(raw.next().ok_or("--font-list needs a path")?));
             }
+            "--font-face" => font_face = Some(raw.next().ok_or("--font-face needs a name")?),
             "--data" => data = Some(PathBuf::from(raw.next().ok_or("--data needs a path")?)),
             "--" => {
                 game_args.extend(raw.by_ref());
@@ -141,6 +145,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
         game_args,
         make_font,
         font_list,
+        font_face,
     })
 }
 
@@ -184,7 +189,11 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             let bytes = std::fs::read(list).map_err(|e| format!("{}: {e}", list.display()))?;
             fonts::use_list(&data.join("cache"), &bytes)?;
         }
-        let result = start_game(iso, &[], &data, Some(height));
+        let font = fonts::Font {
+            height,
+            face: args.font_face.clone(),
+        };
+        let result = start_game(iso, &[], &data, Some(font));
         if let Err(e) = &result {
             log!("making {height} px font: {e}");
         }
@@ -396,16 +405,22 @@ fn publish_test_pattern() {
 /// Makes the font files of `height` in a separate loader process (Fontmake
 /// pumps window messages, which must not reach the running game), waiting
 /// for it to finish.
-pub fn make_font_in_child(height: u32) -> Result<(), String> {
+pub fn make_font_in_child(font: &fonts::Font) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let launch = LAUNCH.get().ok_or("not launched")?;
     let iso = current_iso().ok_or("no disc image")?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    log!("system font: making {height} px in a helper process");
+    log!("system font: making {font:?} in a helper process");
     let status = std::process::Command::new(exe)
         .arg("--make-font")
-        .arg(height.to_string())
+        .arg(font.height.to_string())
+        .args(font.face.iter().flat_map(|face| {
+            [
+                std::ffi::OsStr::new("--font-face"),
+                std::ffi::OsStr::new(face),
+            ]
+        }))
         .arg("--iso")
         .arg(&iso)
         .arg("--data")
@@ -423,7 +438,7 @@ pub fn make_font_in_child(height: u32) -> Result<(), String> {
         .status()
         .map_err(|e| format!("helper process: {e}"))?;
     let cache = launch.data.join("cache");
-    if status.success() && fonts::complete(&cache, height) {
+    if status.success() && fonts::complete(&cache, font) {
         Ok(())
     } else {
         Err(format!("Fontmake could not make it ({status})"))
@@ -435,7 +450,7 @@ fn start_game(
     iso_path: &std::path::Path,
     game_args: &[String],
     data: &std::path::Path,
-    make_font: Option<u32>,
+    make_font: Option<fonts::Font>,
 ) -> Result<(), Box<dyn Error>> {
     let file =
         File::open(iso_path).map_err(|e| format!("cannot open {}: {e}", iso_path.display()))?;
@@ -456,9 +471,9 @@ fn start_game(
     let mut vfs = Vfs::new(&listing);
 
     let started = Instant::now();
-    if let Some(height) = make_font {
+    if let Some(font) = make_font {
         let cache = data.join("cache");
-        fonts::mount_for_making(&mut vfs, &cache, height);
+        fonts::mount_for_making(&mut vfs, &cache, &font);
         state::init(state::State {
             vfs,
             registry: Registry::for_game(INSTALL_ROOT, CD_ROOT),
@@ -466,7 +481,7 @@ fn start_game(
             command_line: hle::c_string("fontmake"),
             exe_path: String::new(),
         });
-        return fonts::ensure(&cache, height).map_err(Into::into);
+        return fonts::ensure(&cache, &font).map_err(Into::into);
     }
     let big_z_entry = iso.find("GAMEDATA/GOBS/BIG.Z")?;
     let big_z = iso.read_file(&big_z_entry)?;
@@ -539,7 +554,7 @@ fn start_game(
     });
     log!("virtual install {INSTALL_ROOT}, virtual CD {CD_ROOT}, command line {command_line}");
 
-    fonts::prepare(&cache, settings::text_height());
+    fonts::prepare(&cache, settings::start_font());
 
     modules::load(&exe_path)?;
     tweaks::loaded();

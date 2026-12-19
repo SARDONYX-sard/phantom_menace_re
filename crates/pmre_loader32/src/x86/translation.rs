@@ -66,7 +66,7 @@ fn decode(bytes: &[u8]) -> String {
 }
 
 /// Shift-JIS bytes, and whether some character had no Shift-JIS form.
-fn encode(text: &str) -> (Vec<u8>, bool) {
+pub fn encode(text: &str) -> (Vec<u8>, bool) {
     let wide: Vec<u16> = text.encode_utf16().collect();
     let Ok(len) = i32::try_from(wide.len()) else {
         return (Vec::new(), true);

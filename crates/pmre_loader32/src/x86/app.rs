@@ -34,7 +34,7 @@ pub struct LoaderApp {
     /// A left press was sent to a menu and awaits its release.
     menu_button_down: bool,
     /// The text size last asked of the running game.
-    text_asked: u32,
+    text_asked: super::fonts::Font,
     /// A Reset, Stop or disc change waiting for confirmation.
     confirm: Option<Confirm>,
     /// Why the last relaunch failed.
@@ -50,7 +50,7 @@ enum Confirm {
 
 impl LoaderApp {
     pub fn new(cc: &eframe::CreationContext<'_>, settings: Settings, scripted: bool) -> Self {
-        let text_asked = settings.text_height;
+        let text_asked = settings.font();
         present::set_repaint_context(cc.egui_ctx.clone());
         if let Some(rs) = &cc.wgpu_render_state {
             super::gpu::init(&rs.device, &rs.queue);
@@ -184,9 +184,30 @@ impl LoaderApp {
                                 ui.radio_value(&mut s.text_height, height, label);
                             }
                         });
+                        let shown = s
+                            .font_face
+                            .clone()
+                            .unwrap_or_else(|| "Original (MS UI Gothic)".to_owned());
+                        egui::ComboBox::from_id_salt("font-face")
+                            .selected_text(shown)
+                            .height(400.0)
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(
+                                    &mut s.font_face,
+                                    None,
+                                    "Original (MS UI Gothic)",
+                                );
+                                for face in super::fonts::installed_faces() {
+                                    ui.selectable_value(
+                                        &mut s.font_face,
+                                        Some(face.clone()),
+                                        face.as_str(),
+                                    );
+                                }
+                            });
                         ui.small(
-                            "Subtitles and menu text. A size is made once (about half a\n\
-                             minute); after that it switches at once.",
+                            "Subtitles and menu text. A size or font is made once (about\n\
+                             half a minute); after that it switches at once.",
                         );
                         let status = super::fonts::status();
                         if !status.is_empty() {
@@ -730,9 +751,10 @@ impl eframe::App for LoaderApp {
         self.confirm_window(&ctx);
         super::gpu::set_scale(self.settings.render_scale);
         // The running game switches its text size on the fly.
-        if self.settings.text_height != self.text_asked && super::fonts::applied() != 0 {
-            self.text_asked = self.settings.text_height;
-            super::fonts::request(self.text_asked);
+        let font = self.settings.font();
+        if font != self.text_asked && super::fonts::started() {
+            self.text_asked = font.clone();
+            super::fonts::request(font);
         }
         super::tweaks::set_fps60(self.settings.fps60);
         if self.settings != before && !self.scripted {

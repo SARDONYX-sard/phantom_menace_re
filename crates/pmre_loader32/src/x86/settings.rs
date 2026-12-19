@@ -42,6 +42,8 @@ pub struct Settings {
     pub auto_start: bool,
     /// Height in pixels of the game's Japanese text (subtitles, menus).
     pub text_height: u32,
+    /// Windows font face of that text; `None` keeps the installer's.
+    pub font_face: Option<String>,
 }
 
 impl Default for Settings {
@@ -58,6 +60,7 @@ impl Default for Settings {
             iso: None,
             auto_start: true,
             text_height: super::fonts::ORIGINAL_HEIGHT,
+            font_face: None,
         }
     }
 }
@@ -65,13 +68,29 @@ impl Default for Settings {
 /// The game resolution in effect for this run (fixed at startup).
 static GAME_RESOLUTION: Mutex<Option<(u32, u32)>> = Mutex::new(None);
 
-/// Text height in effect for this run (fixed at startup).
-static TEXT_HEIGHT: std::sync::atomic::AtomicU32 =
-    std::sync::atomic::AtomicU32::new(super::fonts::ORIGINAL_HEIGHT);
+/// The text font chosen when the game starts.
+static START_FONT: Mutex<Option<super::fonts::Font>> = Mutex::new(None);
 
-/// The game's text height for this run.
-pub fn text_height() -> u32 {
-    TEXT_HEIGHT.load(std::sync::atomic::Ordering::Relaxed)
+/// The game's text font at start.
+pub fn start_font() -> super::fonts::Font {
+    START_FONT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .unwrap_or(super::fonts::Font {
+            height: super::fonts::ORIGINAL_HEIGHT,
+            face: None,
+        })
+}
+
+impl Settings {
+    /// The text font these settings ask for.
+    pub fn font(&self) -> super::fonts::Font {
+        super::fonts::Font {
+            height: self.text_height,
+            face: self.font_face.clone(),
+        }
+    }
 }
 
 /// What the game should read for OBI.INI's `screen_width`/`screen_height`.
@@ -105,6 +124,7 @@ pub fn load(data: &Path) -> Settings {
                         v.clamp(10, super::fonts::MAX_HEIGHT)
                     });
                 }
+                "font_face" if !value.is_empty() => settings.font_face = Some(value.to_owned()),
                 "smooth" => settings.smooth = flag,
                 "keep_aspect" => settings.keep_aspect = flag,
                 "game_resolution" => {
@@ -118,7 +138,7 @@ pub fn load(data: &Path) -> Settings {
         }
     }
     *GAME_RESOLUTION.lock().unwrap_or_else(|e| e.into_inner()) = settings.game_resolution;
-    TEXT_HEIGHT.store(settings.text_height, std::sync::atomic::Ordering::Relaxed);
+    *START_FONT.lock().unwrap_or_else(|e| e.into_inner()) = Some(settings.font());
     settings
 }
 
@@ -144,6 +164,9 @@ pub fn save(settings: &Settings) {
     );
     if let Some(iso) = &settings.iso {
         text.push_str(&format!("iso={}\n", iso.display()));
+    }
+    if let Some(face) = &settings.font_face {
+        text.push_str(&format!("font_face={face}\n"));
     }
     if let Err(e) = std::fs::write(path, text) {
         log!("settings: cannot write {}: {e}", path.display());
