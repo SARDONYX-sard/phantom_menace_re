@@ -186,6 +186,31 @@ impl LoaderApp {
                     });
                     ui.end_row();
 
+                    ui.label("Game text");
+                    ui.vertical(|ui| {
+                        ui.horizontal(|ui| {
+                            if ui.button("Export text").clicked()
+                                && let Some(data) = super::data_dir()
+                            {
+                                super::translation::export(&data);
+                            }
+                            if ui.button("Open folder").clicked()
+                                && let Some(data) = super::data_dir()
+                            {
+                                let _ = std::process::Command::new("explorer").arg(&data).spawn();
+                            }
+                        });
+                        ui.small(
+                            "Edit translation.json in the data folder (UTF-8); it\n\
+                             replaces the game's lines the next time the game starts.",
+                        );
+                        let status = super::translation::status();
+                        if !status.is_empty() {
+                            ui.small(status);
+                        }
+                    });
+                    ui.end_row();
+
                     ui.label("Game resolution");
                     ui.vertical(|ui| {
                         egui::ComboBox::from_id_salt("game-resolution")

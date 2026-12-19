@@ -29,19 +29,91 @@ pub const ORIGINAL_HEIGHT: u32 = 13;
 /// most ten 256x256 pages, which 24 px overflows.
 pub const MAX_HEIGHT: u32 = 20;
 
-/// Cache file of one font height: the installer's size keeps its old name.
+/// The characters to make: the disc's list (`Install\fonts.bin`, sorted
+/// two-byte Shift-JIS codes) or one with the characters edited game text
+/// adds, kept as `fontlist-<tag>.bin` in the cache.
+struct CharList {
+    /// Empty for the disc's list, else `-` and a hash of the list.
+    tag: String,
+    /// The extended list on the host.
+    file: Option<PathBuf>,
+}
+
+static CHAR_LIST: std::sync::OnceLock<CharList> = std::sync::OnceLock::new();
+
+fn tag() -> &'static str {
+    CHAR_LIST.get().map_or("", |l| l.tag.as_str())
+}
+
+/// FNV-1a, to name a character list.
+fn hash(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h: u64, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// Makes the fonts with `extra` Shift-JIS codes besides the disc's list
+/// `original`. Once, before any font is made or activated.
+pub fn add_characters(cache: &Path, original: &[u8], extra: &[u16]) -> Result<usize, String> {
+    let mut codes: Vec<u16> = original
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&c| u16::from_le_bytes(c))
+        .collect();
+    let before = codes.len();
+    codes.extend_from_slice(extra);
+    codes.sort_unstable();
+    codes.dedup();
+    let added = codes.len().saturating_sub(before);
+    if added == 0 {
+        return Ok(0);
+    }
+    let bytes: Vec<u8> = codes.iter().flat_map(|c| c.to_le_bytes()).collect();
+    use_list(cache, &bytes)?;
+    Ok(added)
+}
+
+/// Uses the character list `bytes` (the `--make-font` process gets it as
+/// a file from the game process).
+pub fn use_list(cache: &Path, bytes: &[u8]) -> Result<(), String> {
+    let tag = format!("-{:08x}", hash(bytes) & 0xffff_ffff);
+    let file = cache.join(format!("fontlist{tag}.bin"));
+    std::fs::create_dir_all(cache).map_err(|e| format!("{}: {e}", cache.display()))?;
+    if std::fs::read(&file).ok().as_deref() != Some(bytes) {
+        std::fs::write(&file, bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+    }
+    let _ = CHAR_LIST.set(CharList {
+        tag,
+        file: Some(file),
+    });
+    Ok(())
+}
+
+/// The extended character list file, if one is in use.
+pub fn list_file() -> Option<&'static Path> {
+    CHAR_LIST.get().and_then(|l| l.file.as_deref())
+}
+
+/// Cache file of one font height (and character list): the installer's
+/// size and list keep its old name.
 fn cache_file(cache: &Path, height: u32, ext: &str) -> PathBuf {
     let ext = ext.to_ascii_lowercase();
+    let tag = tag();
     if height == ORIGINAL_HEIGHT {
-        cache.join(format!("sysfont.{ext}"))
+        cache.join(format!("sysfont{tag}.{ext}"))
     } else {
-        cache.join(format!("sysfont{height}.{ext}"))
+        cache.join(format!("sysfont{height}{tag}.{ext}"))
     }
 }
 
 /// Maps `V:\TPM\SYSFONT.*` to the cache files of one height, for
-/// Fontmake to write them (the `--make-font` process).
+/// Fontmake to write them (the `--make-font` process), and the extended
+/// character list if there is one.
 pub fn mount_for_making(vfs: &mut Vfs, cache: &Path, height: u32) {
+    if let Some(list) = list_file() {
+        vfs.mount_host(&format!("{INSTALL_ROOT}\\FONTLIST.BIN"), list.to_path_buf());
+    }
     for ext in EXTENSIONS {
         vfs.mount_host(
             &format!("{INSTALL_ROOT}\\SYSFONT.{ext}"),
@@ -224,7 +296,11 @@ pub fn ensure(cache: &Path, height: u32) -> Result<(), String> {
     )?;
     let out_dir = format!("{INSTALL_ROOT}\\\0");
     let base_name = b"sysfont\0";
-    let list = format!("{CD_ROOT}\\Install\\fonts.bin\0");
+    let list = if list_file().is_some() {
+        format!("{INSTALL_ROOT}\\FONTLIST.BIN\0")
+    } else {
+        format!("{CD_ROOT}\\Install\\fonts.bin\0")
+    };
 
     type FontMake = unsafe extern "C" fn(
         usize,

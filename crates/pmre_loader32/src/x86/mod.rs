@@ -31,6 +31,7 @@ mod state;
 mod stubs;
 mod surface;
 mod text;
+mod translation;
 mod tweaks;
 mod veh;
 mod window;
@@ -74,6 +75,8 @@ struct Args {
     game_args: Vec<String>,
     /// Only make the font files of this height from `iso`, then exit.
     make_font: Option<u32>,
+    /// The character list for `make_font`, if not the disc's.
+    font_list: Option<PathBuf>,
 }
 
 fn parse_args() -> Result<Args, Box<dyn Error>> {
@@ -87,6 +90,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     let mut window = None;
     let mut no_autostart = false;
     let mut make_font = None;
+    let mut font_list = None;
     let mut raw = std::env::args().skip(1);
     while let Some(arg) = raw.next() {
         match arg.as_str() {
@@ -107,6 +111,9 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
                         .and_then(|v| v.parse().ok())
                         .ok_or("--make-font needs a height")?,
                 );
+            }
+            "--font-list" => {
+                font_list = Some(PathBuf::from(raw.next().ok_or("--font-list needs a path")?));
             }
             "--data" => data = Some(PathBuf::from(raw.next().ok_or("--data needs a path")?)),
             "--" => {
@@ -133,6 +140,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
         data,
         game_args,
         make_font,
+        font_list,
     })
 }
 
@@ -172,6 +180,10 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         log::init(&data.join("logs").join(format!("fontmake{height}.log")))?;
         window::QUIET_DIALOGS.store(true, std::sync::atomic::Ordering::Relaxed);
         let iso = args.iso.as_deref().ok_or("--make-font needs --iso")?;
+        if let Some(list) = &args.font_list {
+            let bytes = std::fs::read(list).map_err(|e| format!("{}: {e}", list.display()))?;
+            fonts::use_list(&data.join("cache"), &bytes)?;
+        }
         let result = start_game(iso, &[], &data, Some(height));
         if let Err(e) = &result {
             log!("making {height} px font: {e}");
@@ -309,6 +321,11 @@ fn launch_with(iso: Option<PathBuf>) {
 
 static CURRENT_ISO: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 
+/// The data directory (saves, settings, logs).
+pub fn data_dir() -> Option<PathBuf> {
+    LAUNCH.get().map(|l| l.data.clone())
+}
+
 /// The image the game was started from in this process.
 pub fn current_iso() -> Option<PathBuf> {
     CURRENT_ISO
@@ -393,6 +410,12 @@ pub fn make_font_in_child(height: u32) -> Result<(), String> {
         .arg(&iso)
         .arg("--data")
         .arg(&launch.data)
+        .args(
+            fonts::list_file()
+                .map(|list| [std::ffi::OsStr::new("--font-list"), list.as_os_str()])
+                .into_iter()
+                .flatten(),
+        )
         .creation_flags(CREATE_NO_WINDOW)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -471,6 +494,27 @@ fn start_game(
     drop(big_z);
     log!("BIG.Z expanded in {:.2}s", started.elapsed().as_secs_f64());
 
+    // Edited game text replaces the disc's LOCALIZE.LAB.
+    match iso
+        .find(translation::DISC_PATH)
+        .and_then(|entry| iso.read_file(&entry))
+    {
+        Ok(lab) => translation::apply(&mut vfs, data, lab),
+        Err(e) => log!("translation: {}: {e}", translation::DISC_PATH),
+    }
+    // Characters the edited text adds to the font.
+    let extra = translation::extra_characters();
+    if !extra.is_empty() {
+        let added = iso
+            .find("INSTALL/FONTS.BIN")
+            .and_then(|entry| iso.read_file(&entry))
+            .map_err(|e| e.to_string())
+            .and_then(|list| fonts::add_characters(&data.join("cache"), &list, &extra));
+        match added {
+            Ok(n) => log!("system font: {n} characters added for the edited text"),
+            Err(e) => log!("system font: character list: {e}"),
+        }
+    }
     vfs.mount_host(&format!("{INSTALL_ROOT}\\SAVE"), data.join("save"));
     vfs.mount_host(&format!("{INSTALL_ROOT}\\OBI.INI"), data.join("obi.ini"));
     let cache = data.join("cache");

@@ -16,6 +16,7 @@
 //! 49.3 tap 320 240        # window left click at game pixel (x, y)
 //! 49.4 arrow 400 300      # a menu's own arrow to game pixel (x, y)
 //! 49.5 textsize 20        # switch the running game's text size
+//! 49.6 exporttext         # write translation.original.json
 //! 49.5 resize 800 600     # resize the window's inside
 //! 50   pause              # hold the game (as the Pause button does)
 //! 55   resume
@@ -84,6 +85,8 @@ enum Action {
     },
     /// Switches the running game's text size.
     TextSize(u32),
+    /// Exports the game text.
+    ExportText,
     Quit,
 }
 
@@ -182,6 +185,7 @@ fn parse(text: &str) -> Result<Vec<Step>, String> {
                     tap: word == "tap",
                 }
             }
+            Some("exporttext") => Action::ExportText,
             Some("textsize") => Action::TextSize(
                 words
                     .next()
@@ -237,6 +241,11 @@ pub fn start(path: &Path) -> Result<(), String> {
                 }
                 match step.action {
                     Action::TextSize(height) => super::fonts::request(height),
+                    Action::ExportText => {
+                        if let Some(data) = super::data_dir() {
+                            super::translation::export(&data);
+                        }
+                    }
                     Action::Arrow { x, y } => match super::tweaks::menu_pointer_origin() {
                         Some(origin) => super::window::menu_point_to(origin, (x, y)),
                         None => log!("script: arrow: no menu arrow up"),

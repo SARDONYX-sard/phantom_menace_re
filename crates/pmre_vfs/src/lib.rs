@@ -13,6 +13,7 @@
 //! Paths outside the virtual drive are reported as [`Resolved::Outside`] so
 //! the caller can pass them to the real file system.
 
+pub mod localize;
 pub mod registry;
 
 use std::collections::BTreeMap;
@@ -432,6 +433,19 @@ mod tests {
             disc(vfs.resolve("V:\\CD\\\\gamedata\\gobs\\big.z")).extent,
             30
         );
+    }
+
+    #[test]
+    fn memory_file_replaces_disc_file() {
+        let mut vfs = sample();
+        vfs.add_memory_file("V:\\CD\\GAMEDATA\\GOBS\\VOICE.LAB", Arc::from(&b"new"[..]));
+        match vfs.resolve("V:\\CD\\gamedata\\gobs\\voice.lab") {
+            Resolved::Virtual(Entry {
+                node: Node::File(FileData::Memory(m)),
+                ..
+            }) => assert_eq!(&m[..], b"new"),
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]
