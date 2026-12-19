@@ -83,6 +83,8 @@ pub fn game_clock() -> Option<f32> {
 /// play, cleared in menus and cutscenes, whose input binds only keys and
 /// the joystick.
 const MOUSE_ENABLED: u32 = 0x004B_C19C;
+/// The input mode the game last switched to.
+const INPUT_MODE: u32 = 0x006D_841C;
 
 /// Whether the game currently uses the mouse; `None` before the checked
 /// executable is loaded.
@@ -94,5 +96,17 @@ pub fn game_uses_mouse() -> Option<bool> {
     let address = base.wrapping_add(MOUSE_ENABLED.wrapping_sub(PREFERRED_BASE));
     // SAFETY: `write` verified the image at `base`; this is a dword in its
     // data section.
-    Some(unsafe { std::ptr::read_volatile(address as usize as *const u32) } != 0)
+    let on = unsafe { std::ptr::read_volatile(address as usize as *const u32) } != 0;
+    // Log each change, with the input mode, to see which screens read it.
+    static LAST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
+    if LAST.swap(u8::from(on), Ordering::Relaxed) != u8::from(on) {
+        let mode_at = base.wrapping_add(INPUT_MODE.wrapping_sub(PREFERRED_BASE));
+        // SAFETY: as above, a dword in the image's data section.
+        let mode = unsafe { std::ptr::read_volatile(mode_at as usize as *const u32) };
+        log!(
+            "game mouse read {}, input mode {mode}",
+            if on { "on" } else { "off" }
+        );
+    }
+    Some(on)
 }

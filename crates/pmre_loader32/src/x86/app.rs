@@ -186,7 +186,12 @@ impl LoaderApp {
                                     );
                                 }
                             });
-                        ui.small("Applies the next time the game starts.");
+                        ui.small(
+                            "Menus and subtitles keep their pixel size, so a higher\n\
+                             resolution makes them smaller. For sharp 3D with full-size\n\
+                             menus, use 640x480 and raise Internal resolution instead.\n\
+                             Applies the next time the game starts.",
+                        );
                     });
                     ui.end_row();
                 });
@@ -200,6 +205,11 @@ impl LoaderApp {
                             ui.radio_value(&mut s.render_scale, scale, format!("{scale}x"));
                         }
                     });
+                    ui.end_row();
+                    ui.label("");
+                    ui.small(
+                        "3D detail as a multiple of the game resolution; menus stay full size.",
+                    );
                     ui.end_row();
 
                     ui.label("Scaling");
