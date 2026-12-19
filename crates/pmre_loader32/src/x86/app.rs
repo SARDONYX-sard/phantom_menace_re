@@ -359,6 +359,7 @@ impl eframe::App for LoaderApp {
         if !self.scripted {
             super::input::feed(&ctx, focused);
         }
+        super::gamepad::set_active(focused && !self.scripted);
         self.window_screenshots(&ctx);
         self.update_texture(&ctx);
         let gpu_image = self.gpu_image(frame);

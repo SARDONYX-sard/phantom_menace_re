@@ -10,6 +10,8 @@
 //! 45   shot frames/a.png  # the latest game frame as PNG
 //! 46   gui  frames/w.png  # the whole window as PNG
 //! 47   settings           # open the settings window
+//! 48   mouse 40 -20       # relative mouse motion
+//! 49   click              # left button (`click 1`: right; optional hold ms)
 //! 50   pause              # hold the game (as the Pause button does)
 //! 55   resume
 //! 60   quit
@@ -44,6 +46,8 @@ enum Action {
     /// Opens the settings window.
     Settings,
     Pause(bool),
+    Mouse { dx: i32, dy: i32 },
+    Click { button: usize, hold: Duration },
     Quit,
 }
 
@@ -98,6 +102,18 @@ fn parse(text: &str) -> Result<Vec<Step>, String> {
             Some("shot") => Action::Shot(words.next().ok_or_else(|| err("shot needs a path"))?.into()),
             Some("gui") => Action::Gui(words.next().ok_or_else(|| err("gui needs a path"))?.into()),
             Some("settings") => Action::Settings,
+            Some("mouse") => {
+                let mut delta = || words.next().and_then(|w| w.parse().ok()).ok_or_else(|| err("bad motion"));
+                Action::Mouse { dx: delta()?, dy: delta()? }
+            }
+            Some("click") => {
+                let button = words.next().map_or(Ok(0), str::parse).map_err(|_| err("bad button"))?;
+                let hold = words.next().map_or(Ok(120), str::parse).map_err(|_| err("bad hold"))?;
+                Action::Click {
+                    button,
+                    hold: Duration::from_millis(hold),
+                }
+            }
             Some("pause") => Action::Pause(true),
             Some("resume") => Action::Pause(false),
             Some("quit") => Action::Quit,
@@ -147,6 +163,12 @@ pub fn start(path: &Path) -> Result<(), String> {
                         present::wake_window();
                     }
                     Action::Pause(paused) => present::set_paused(paused),
+                    Action::Mouse { dx, dy } => input::inject_mouse_motion(dx, dy),
+                    Action::Click { button, hold } => {
+                        input::inject_mouse_button(button, true);
+                        std::thread::sleep(hold);
+                        input::inject_mouse_button(button, false);
+                    }
                     Action::Quit => {
                         log!("script: quit");
                         super::profile::finish();

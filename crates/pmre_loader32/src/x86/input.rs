@@ -77,6 +77,51 @@ impl State {
         queue.push_back(event);
     }
 
+    /// Queues relative motion on one axis, adding it to a queued motion
+    /// event of the same axis behind the last button event: the game reads
+    /// only 32 events a frame and needs just the buttons from the buffer,
+    /// so raw mouse motion must not crowd them out.
+    fn push_motion(&mut self, offset: u32, delta: i32) {
+        for event in self.mouse.iter_mut().rev() {
+            if event.offset > DIMOFS_Z {
+                break;
+            }
+            if event.offset == offset {
+                event.data = (event.data as i32).wrapping_add(delta) as u32;
+                return;
+            }
+        }
+        self.push(Device::Mouse, offset, delta as u32);
+    }
+
+    fn mouse_button(&mut self, index: usize, pressed: bool) {
+        let Some(slot) = self.buttons.get_mut(index) else {
+            return;
+        };
+        if *slot != pressed {
+            *slot = pressed;
+            self.push(
+                Device::Mouse,
+                DIMOFS_BUTTON0.saturating_add(index as u32),
+                if pressed { 0x80 } else { 0 },
+            );
+        }
+    }
+
+    fn mouse_motion(&mut self, dx: i32, dy: i32, dz: i32) {
+        for (axis, (offset, delta)) in [(DIMOFS_X, dx), (DIMOFS_Y, dy), (DIMOFS_Z, dz)]
+            .into_iter()
+            .enumerate()
+        {
+            if delta != 0 {
+                if let Some(total) = self.motion.get_mut(axis) {
+                    *total = total.saturating_add(delta);
+                }
+                self.push_motion(offset, delta);
+            }
+        }
+    }
+
     fn key(&mut self, dik: u8, down: bool) {
         let slot = &mut self.keys[usize::from(dik)];
         if *slot != down {
@@ -94,6 +139,16 @@ impl State {
 /// Presses or releases a key from an automation script.
 pub fn inject_key(dik: u8, down: bool) {
     lock().key(dik, down);
+}
+
+/// Moves the mouse from an automation script.
+pub fn inject_mouse_motion(dx: i32, dy: i32) {
+    lock().mouse_motion(dx, dy, 0);
+}
+
+/// Presses or releases a mouse button from an automation script.
+pub fn inject_mouse_button(index: usize, down: bool) {
+    lock().mouse_button(index, down);
 }
 
 /// The keyboard as `GetDeviceState` reports it: 0x80 for keys held down.
@@ -172,22 +227,10 @@ pub fn feed(ctx: &egui::Context, capture: bool) {
                     }
                 }
                 egui::Event::MouseMoved(delta) => {
-                    let (dx, dy) = (delta.x.round() as i32, delta.y.round() as i32);
-                    state.motion[0] = state.motion[0].saturating_add(dx);
-                    state.motion[1] = state.motion[1].saturating_add(dy);
-                    if dx != 0 {
-                        state.push(Device::Mouse, DIMOFS_X, dx as u32);
-                    }
-                    if dy != 0 {
-                        state.push(Device::Mouse, DIMOFS_Y, dy as u32);
-                    }
+                    state.mouse_motion(delta.x.round() as i32, delta.y.round() as i32, 0);
                 }
                 egui::Event::MouseWheel { delta, .. } => {
-                    let dz = (delta.y * 120.0).round() as i32;
-                    if dz != 0 {
-                        state.motion[2] = state.motion[2].saturating_add(dz);
-                        state.push(Device::Mouse, DIMOFS_Z, dz as u32);
-                    }
+                    state.mouse_motion(0, 0, (delta.y * 120.0).round() as i32);
                 }
                 egui::Event::PointerButton {
                     button, pressed, ..
@@ -199,14 +242,7 @@ pub fn feed(ctx: &egui::Context, capture: bool) {
                         egui::PointerButton::Extra1 => 3,
                         egui::PointerButton::Extra2 => 4,
                     };
-                    if state.buttons[index] != *pressed {
-                        state.buttons[index] = *pressed;
-                        state.push(
-                            Device::Mouse,
-                            DIMOFS_BUTTON0.saturating_add(index as u32),
-                            if *pressed { 0x80 } else { 0 },
-                        );
-                    }
+                    state.mouse_button(index, *pressed);
                 }
                 _ => {}
             }

@@ -57,6 +57,10 @@ impl Registry {
             ("Source Path", format!("{cd_path}\\Install")),
             ("CD Path", cd_path.to_owned()),
             ("Analyze Path", install_path.to_owned()),
+            // 1-based winmm joystick number. The game reads it whenever the
+            // key opens; without the value it computes joystick -1 and never
+            // uses a controller.
+            ("JoystickID", "1".to_owned()),
         ] {
             registry.set(GAME_KEY, name, Value::String(value));
         }
@@ -160,7 +164,13 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            ["Install Path", "Source Path", "CD Path", "Analyze Path"]
+            [
+                "Install Path",
+                "Source Path",
+                "CD Path",
+                "Analyze Path",
+                "JoystickID"
+            ]
         );
     }
 

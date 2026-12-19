@@ -341,6 +341,10 @@ unsafe extern "system" fn dev_unacquire(_this: DevThis) -> i32 {
     S_OK
 }
 
+/// First mouse reads, logged once each.
+static MOUSE_STATE_SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static MOUSE_DATA_SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 unsafe extern "system" fn dev_get_device_state(this: DevThis, size: u32, data: *mut u8) -> i32 {
     if data.is_null() {
         return E_INVALIDARG;
@@ -355,6 +359,9 @@ unsafe extern "system" fn dev_get_device_state(this: DevThis, size: u32, data: *
             unsafe { std::ptr::copy_nonoverlapping(keys.as_ptr(), data, size.min(keys.len())) };
         }
         Kind::Mouse => {
+            if !MOUSE_STATE_SEEN.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                log!("DirectInput: the game reads the mouse state ({size} bytes)");
+            }
             let (motion, buttons) = input::take_mouse_state();
             // DIMOUSESTATE (16 bytes) or DIMOUSESTATE2 (20 bytes).
             let mut state = [0u8; 20];
@@ -399,6 +406,9 @@ unsafe extern "system" fn dev_get_device_data(
         // SAFETY: as above.
         unsafe { in_out.write_unaligned(n.min(max) as u32) };
         return S_OK;
+    }
+    if kind == Kind::Mouse && !MOUSE_DATA_SEEN.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        log!("DirectInput: the game reads buffered mouse data");
     }
     let events = input::take_events(kind, max, peek);
     let stride = (object_size as usize).max(16);

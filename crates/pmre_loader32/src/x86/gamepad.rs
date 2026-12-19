@@ -1,12 +1,17 @@
 //! Game controllers through gilrs, presented to the game as the winmm
 //! joystick it reads (`joyGetNumDevs`, `joyGetDevCapsA`, `joyGetPosEx`).
 //!
-//! The first connected controller is joystick 0. Mapping (XInput layout):
+//! The first connected controller is joystick 0. Joystick 0 is always
+//! reported as plugged in (centered while no controller is connected): the
+//! game checks for it once at startup and never again, so a controller
+//! connected later still works. The controller reaches the game only while
+//! the window has focus. Mapping (XInput layout):
 //! left stick X/Y, right stick R/U, triggers Z (left lowers, right raises),
 //! buttons 1-12 = A, B, X, Y, LB, RB, Back, Start, L3, R3, LT, RT, and the
 //! d-pad as the point-of-view hat.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use gilrs::{Axis, Button, Gilrs};
@@ -30,6 +35,16 @@ struct Pad {
 }
 
 static PAD: Mutex<Option<Pad>> = Mutex::new(None);
+/// Whether the game receives the controller: only while the window has
+/// focus, like the keyboard, and never in scripted runs.
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+
+/// Lets the controller through to the game, or holds it centered.
+pub fn set_active(active: bool) {
+    ACTIVE.store(active, Ordering::Relaxed);
+}
+/// The first joyGetPosEx call was logged.
+static POLLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Starts the thread that polls controllers.
 pub fn start() {
@@ -130,11 +145,22 @@ fn poll_loop() {
     }
 }
 
+/// Joystick 0 while no controller is connected: centered, nothing pressed.
+const IDLE: Pad = Pad {
+    name: *b"No controller\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+    axes: [32767, 32767, 32767, 32767, 32767, 32767],
+    buttons: 0,
+    pov: JOY_POVCENTERED,
+};
+
 fn pad(id: u32) -> Option<Pad> {
     if id != 0 {
         return None;
     }
-    *PAD.lock().unwrap_or_else(|e| e.into_inner())
+    if !ACTIVE.load(Ordering::Relaxed) {
+        return Some(IDLE);
+    }
+    Some(PAD.lock().unwrap_or_else(|e| e.into_inner()).unwrap_or(IDLE))
 }
 
 pub unsafe extern "system" fn joy_get_num_devs() -> u32 {
@@ -174,6 +200,9 @@ pub unsafe extern "system" fn joy_get_dev_caps_a(id: usize, caps: *mut u8, size:
 pub unsafe extern "system" fn joy_get_pos_ex(id: u32, info: *mut u8) -> u32 {
     if info.is_null() {
         return MMSYSERR_INVALPARAM;
+    }
+    if !POLLED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        log!("gamepad: the game reads joystick {id}");
     }
     let Some(p) = pad(id) else {
         return JOYERR_UNPLUGGED;

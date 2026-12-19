@@ -63,6 +63,7 @@ pub fn lookup(dll: &str, name: &str) -> Option<u32> {
         ("user32", "SetWindowLongA") => window::set_window_long_a as *const () as usize,
         ("user32", "MessageBoxA") => window::message_box_a as *const () as usize,
         ("user32", "SetCapture") => window::set_capture as *const () as usize,
+        ("user32", "SetCursor") => window::set_cursor as *const () as usize,
         ("user32", "SetFocus") => window::set_focus as *const () as usize,
         ("user32", "SetActiveWindow") => window::set_active_window as *const () as usize,
         ("user32", "BringWindowToTop") => window::bring_window_to_top as *const () as usize,

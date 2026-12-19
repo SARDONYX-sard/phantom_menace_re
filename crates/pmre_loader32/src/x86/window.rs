@@ -156,6 +156,12 @@ pub unsafe extern "system" fn set_capture(hwnd: usize) -> usize {
     unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::SetCapture(hwnd as _) as usize }
 }
 
+/// The game hides the cursor (it draws its own); the window owns the
+/// cursor shape instead.
+pub unsafe extern "system" fn set_cursor(_cursor: usize) -> usize {
+    0
+}
+
 pub unsafe extern "system" fn set_focus(hwnd: usize) -> usize {
     if is_game_window(hwnd) {
         return 0;
