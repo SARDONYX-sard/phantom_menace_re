@@ -20,7 +20,7 @@ pub const RESOLUTIONS: [(u32, u32); 7] = [
     (1920, 1080),
 ];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     /// Master volume in percent.
     pub volume: u32,
@@ -36,6 +36,8 @@ pub struct Settings {
     pub keep_aspect: bool,
     /// Resolution given to the game instead of OBI.INI's; `None` keeps it.
     pub game_resolution: Option<(u32, u32)>,
+    /// The disc image chosen in the window, started by Play.
+    pub iso: Option<PathBuf>,
 }
 
 impl Default for Settings {
@@ -49,6 +51,7 @@ impl Default for Settings {
             smooth: true,
             keep_aspect: true,
             game_resolution: None,
+            iso: None,
         }
     }
 }
@@ -88,6 +91,7 @@ pub fn load(data: &Path) -> Settings {
                         .split_once('x')
                         .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
                 }
+                "iso" if !value.is_empty() => settings.iso = Some(PathBuf::from(value)),
                 _ => {}
             }
         }
@@ -103,7 +107,7 @@ pub fn save(settings: &Settings) {
     let resolution = settings
         .game_resolution
         .map_or_else(|| "obi.ini".to_owned(), |(w, h)| format!("{w}x{h}"));
-    let text = format!(
+    let mut text = format!(
         "volume={}\nmuted={}\nshow_fps={}\nfps60={}\nrender_scale={}\nsmooth={}\nkeep_aspect={}\ngame_resolution={}\n",
         settings.volume,
         u8::from(settings.muted),
@@ -114,6 +118,9 @@ pub fn save(settings: &Settings) {
         u8::from(settings.keep_aspect),
         resolution,
     );
+    if let Some(iso) = &settings.iso {
+        text.push_str(&format!("iso={}\n", iso.display()));
+    }
     if let Err(e) = std::fs::write(path, text) {
         log!("settings: cannot write {}: {e}", path.display());
     }

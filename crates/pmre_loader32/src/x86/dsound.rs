@@ -66,6 +66,8 @@ static PRIMARIES: LazyLock<Mutex<HashSet<u32>>> = LazyLock::new(|| Mutex::new(Ha
 
 /// Whether all sound is muted.
 static MUTED: AtomicBool = AtomicBool::new(false);
+/// The game is paused: every buffer is silent.
+static PAUSED: AtomicBool = AtomicBool::new(false);
 
 pub fn master() -> u32 {
     MASTER.load(Ordering::Relaxed)
@@ -85,10 +87,22 @@ pub fn set_master(percent: u32, muted: bool) {
     }
 }
 
+/// Silences every buffer while the game is paused (MSS keeps looping its
+/// mixing buffer), without touching the user's volume.
+pub fn set_paused(paused: bool) {
+    if PAUSED.swap(paused, Ordering::Relaxed) == paused {
+        return;
+    }
+    let buffers = BUFFERS.lock().unwrap_or_else(|e| e.into_inner());
+    for (&buffer, &volume) in buffers.iter() {
+        apply(buffer, volume);
+    }
+}
+
 /// Master attenuation in hundredths of a decibel.
 fn attenuation() -> i32 {
     let percent = master();
-    if percent == 0 || MUTED.load(Ordering::Relaxed) {
+    if percent == 0 || MUTED.load(Ordering::Relaxed) || PAUSED.load(Ordering::Relaxed) {
         return DSBVOLUME_MIN;
     }
     // Amplitude follows the square of the slider, closer to how loudness

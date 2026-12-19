@@ -7,7 +7,12 @@
 //! rest go to the real system DLLs. The log shows which APIs the game uses
 //! and where it fails on current Windows.
 //!
-//! usage: `cargo run32 -- --iso <image> [--data <dir>] [-- <game args>]`
+//! usage: `cargo run32 -- [--iso <image>] [--data <dir>] [--script <file>]
+//! [--hidden] [--software] [-- <game args>]`
+//!
+//! Without `--iso` the window waits for a disc image chosen with Open ISO
+//! (remembered in `settings.ini`) and Play; scripted runs start the
+//! remembered image. The window also pauses, resets and stops the game.
 
 // A GUI program: no console window of its own pops up (and takes focus)
 // when it is started from a program without a console. Run from a

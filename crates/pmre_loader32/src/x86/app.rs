@@ -21,6 +21,17 @@ pub struct LoaderApp {
     /// The GPU frame texture registered with egui: frame id, smooth, egui id.
     gpu_texture: Option<(u64, bool, egui::TextureId)>,
     show_settings: bool,
+    /// A Reset, Stop or disc change waiting for confirmation.
+    confirm: Option<Confirm>,
+    /// Why the last relaunch failed.
+    error: Option<String>,
+}
+
+/// Actions that end the running game.
+enum Confirm {
+    Reset,
+    Stop,
+    Open(std::path::PathBuf),
 }
 
 impl LoaderApp {
@@ -47,6 +58,8 @@ impl LoaderApp {
             scripted,
             gpu_texture: None,
             show_settings: false,
+            confirm: None,
+            error: None,
         }
     }
 
@@ -178,6 +191,152 @@ impl LoaderApp {
         Some((id, egui::vec2(gpu.width as f32, gpu.height as f32)))
     }
 
+    /// Lets the user pick a disc image; returns it once chosen.
+    fn pick_iso(&self) -> Option<std::path::PathBuf> {
+        let mut dialog = rfd::FileDialog::new()
+            .set_title("Choose the Star Wars Episode I: The Phantom Menace disc image")
+            .add_filter("Disc image (*.iso)", &["iso", "ISO"])
+            .add_filter("All files", &["*"]);
+        if let Some(dir) = self.settings.iso.as_deref().and_then(std::path::Path::parent) {
+            dialog = dialog.set_directory(dir);
+        }
+        dialog.pick_file()
+    }
+
+    /// Opens `iso`: remembers it, then plays it now or, if a game is
+    /// running, after confirmation.
+    fn open(&mut self, iso: std::path::PathBuf) {
+        self.settings.iso = Some(iso.clone());
+        if super::started() {
+            self.confirm = Some(Confirm::Open(iso));
+        } else {
+            super::launch(iso);
+        }
+    }
+
+    /// Ends this process and starts the loader again (see `relaunch`).
+    fn relaunch(&mut self, ctx: &egui::Context, iso: Option<&std::path::Path>) {
+        settings::save(&self.settings);
+        let window = ctx.input(|i| {
+            let vp = i.viewport();
+            let pos = vp.outer_rect.map(|r| r.min)?;
+            let size = vp.inner_rect.map(|r| r.size())?;
+            Some([pos.x, pos.y, size.x, size.y])
+        });
+        if let Err(e) = super::relaunch(iso, window) {
+            self.error = Some(format!("cannot restart: {e}"));
+        }
+    }
+
+    /// Asks before ending the running game.
+    fn confirm_window(&mut self, ctx: &egui::Context) {
+        let Some(confirm) = &self.confirm else {
+            return;
+        };
+        let question = match confirm {
+            Confirm::Reset => "Restart the game?",
+            Confirm::Stop => "Stop the game?",
+            Confirm::Open(_) => "Stop the game and start the new disc image?",
+        };
+        let mut answer = None;
+        egui::Window::new("Confirm")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.label(question);
+                ui.small("Progress since the last save is lost.");
+                ui.horizontal(|ui| {
+                    if ui.button("OK").clicked() {
+                        answer = Some(true);
+                    }
+                    if ui.button("Cancel").clicked() {
+                        answer = Some(false);
+                    }
+                });
+            });
+        match answer {
+            Some(true) => match self.confirm.take() {
+                Some(Confirm::Reset) => {
+                    let iso = super::current_iso().or_else(|| self.settings.iso.clone());
+                    self.relaunch(ctx, iso.as_deref());
+                }
+                Some(Confirm::Stop) => self.relaunch(ctx, None),
+                Some(Confirm::Open(iso)) => self.relaunch(ctx, Some(&iso)),
+                None => {}
+            },
+            Some(false) => self.confirm = None,
+            None => {}
+        }
+    }
+
+    /// Play/Pause/Reset/Stop and the disc image, left of the status.
+    fn controls(&mut self, ui: &mut egui::Ui, state: &GameState) {
+        if ui.button("Open ISO…").clicked()
+            && let Some(iso) = self.pick_iso()
+        {
+            self.open(iso);
+        }
+        if !super::started() {
+            let iso = self.settings.iso.clone();
+            if ui
+                .add_enabled(iso.is_some(), egui::Button::new("Play"))
+                .clicked()
+                && let Some(iso) = iso
+            {
+                super::launch(iso);
+            }
+            return;
+        }
+        let running = *state == GameState::Running;
+        let paused = present::paused();
+        let label = if paused { "Resume" } else { "Pause" };
+        if ui.add_enabled(running, egui::Button::new(label)).clicked() {
+            present::set_paused(!paused);
+        }
+        if ui.button("Reset").clicked() {
+            self.confirm = Some(Confirm::Reset);
+        }
+        if ui.button("Stop").clicked() {
+            self.confirm = Some(Confirm::Stop);
+        }
+    }
+
+    /// Shown before a game starts: the chosen image and how to start it.
+    fn start_screen(&mut self, ui: &mut egui::Ui) {
+        ui.vertical_centered(|ui| {
+            ui.add_space(ui.available_height() / 3.0);
+            ui.heading(
+                egui::RichText::new("Star Wars Episode I: The Phantom Menace")
+                    .color(egui::Color32::WHITE),
+            );
+            ui.add_space(12.0);
+            match &self.settings.iso {
+                Some(iso) => ui.label(format!("Disc image: {}", iso.display())),
+                None => ui.label("Choose the game's disc image (.iso) to start."),
+            };
+            ui.add_space(12.0);
+            if let Some(iso) = self.settings.iso.clone()
+                && ui
+                    .add(egui::Button::new("Play").min_size(egui::vec2(160.0, 32.0)))
+                    .clicked()
+            {
+                super::launch(iso);
+            }
+            ui.add_space(6.0);
+            if ui
+                .add(egui::Button::new("Choose ISO…").min_size(egui::vec2(160.0, 24.0)))
+                .clicked()
+                && let Some(iso) = self.pick_iso()
+            {
+                self.open(iso);
+            }
+            if let Some(e) = &self.error {
+                ui.colored_label(egui::Color32::LIGHT_RED, e);
+            }
+        });
+    }
+
     /// Takes window screenshots an automation script asked for.
     fn window_screenshots(&self, ctx: &egui::Context) {
         let Some(path) = super::script::take_gui_request() else {
@@ -212,18 +371,20 @@ impl eframe::App for LoaderApp {
             self.fps_window = (std::time::Instant::now(), serial);
         }
 
-        let before = self.settings;
+        let before = self.settings.clone();
         egui::Panel::top("status").show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label("The Phantom Menace");
+                self.controls(ui, &state);
                 ui.separator();
                 ui.label(match &state {
+                    GameState::Idle => "no game".to_owned(),
                     GameState::Preparing => "preparing".to_owned(),
+                    GameState::Running if present::paused() => "paused".to_owned(),
                     GameState::Running => "running".to_owned(),
                     GameState::Exited(code) => format!("exited (code {code})"),
                     GameState::Failed(e) => format!("failed: {e}"),
                 });
-                if state == GameState::Running && self.settings.show_fps {
+                if state == GameState::Running && self.settings.show_fps && !present::paused() {
                     ui.separator();
                     ui.label(format!("{:.0} fps", self.fps));
                 }
@@ -242,6 +403,7 @@ impl eframe::App for LoaderApp {
         if self.show_settings {
             self.settings_window(&ctx);
         }
+        self.confirm_window(&ctx);
         super::gpu::set_scale(self.settings.render_scale);
         super::tweaks::set_fps60(self.settings.fps60);
         if self.settings != before && !self.scripted {
@@ -269,6 +431,7 @@ impl eframe::App for LoaderApp {
                         ui.add(egui::Image::new((texture_id, shown)));
                     });
                 }
+                None if state == GameState::Idle => self.start_screen(ui),
                 None => {
                     egui::ScrollArea::vertical()
                         .stick_to_bottom(true)
@@ -288,7 +451,7 @@ impl eframe::App for LoaderApp {
                 }
             });
 
-        if matches!(state, GameState::Preparing | GameState::Running) {
+        if matches!(state, GameState::Preparing | GameState::Running) && !present::paused() {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
     }

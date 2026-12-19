@@ -63,7 +63,11 @@ struct Args {
     hidden: bool,
     /// Use the software rasterizer instead of the GPU.
     software: bool,
-    iso: PathBuf,
+    /// Start this image at once; without it the window waits for Play
+    /// (scripted runs start the image chosen in the window).
+    iso: Option<PathBuf>,
+    /// Outer window rectangle `x,y,w,h`, kept across Reset and Stop.
+    window: Option<[f32; 4]>,
     data: PathBuf,
     game_args: Vec<String>,
 }
@@ -76,6 +80,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     let mut script = None;
     let mut hidden = false;
     let mut software = false;
+    let mut window = None;
     let mut raw = std::env::args().skip(1);
     while let Some(arg) = raw.next() {
         match arg.as_str() {
@@ -84,6 +89,11 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
             "--script" => script = Some(PathBuf::from(raw.next().ok_or("--script needs a path")?)),
             "--hidden" => hidden = true,
             "--software" => software = true,
+            "--window" => {
+                let text = raw.next().ok_or("--window needs x,y,w,h")?;
+                let parts: Vec<f32> = text.split(',').filter_map(|v| v.parse().ok()).collect();
+                window = <[f32; 4]>::try_from(parts).ok();
+            }
             "--data" => data = Some(PathBuf::from(raw.next().ok_or("--data needs a path")?)),
             "--" => {
                 game_args.extend(raw.by_ref());
@@ -91,7 +101,6 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
             other => return Err(format!("unknown argument {other}").into()),
         }
     }
-    let iso = iso.ok_or("usage: pmre_loader32 --iso <image> [--data <dir>] [-- <game args>]")?;
     let data = match data {
         Some(d) => d,
         None => std::env::current_exe()?
@@ -105,6 +114,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
         hidden,
         software,
         iso,
+        window,
         data,
         game_args,
     })
@@ -129,9 +139,13 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     if !reservation {
         modules::log_region(WMAIN_BASE, WMAIN_SIZE);
     }
-    log!("image: {}", args.iso.display());
     log!("data directory (saves, settings, logs): {}", data.display());
     let settings = settings::load(&data);
+    let autostart = if args.test_pattern || args.iso.is_some() || args.script.is_none() {
+        args.iso.clone()
+    } else {
+        settings.iso.clone()
+    };
     // Scripted runs are tests: they stay silent.
     let scripted = args.script.is_some();
     dsound::set_master(settings.volume, settings.muted || scripted);
@@ -149,23 +163,21 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     gamepad::start();
     profile::start();
 
-    std::thread::Builder::new()
-        .name("game".into())
-        // The game ran on its process's main thread with a large stack.
-        .stack_size(8 * 1024 * 1024)
-        .spawn(move || {
-            present::mark_game_thread();
-            if args.test_pattern {
-                publish_test_pattern();
-                return;
-            }
-            if let Err(e) = start_game(&args, &data) {
-                log!("game failed to start: {e}");
-                present::set_state(present::GameState::Failed(e.to_string()));
-            }
-        })?;
+    let _ = LAUNCH.set(Launch {
+        data,
+        game_args: args.game_args.clone(),
+        software: args.software,
+    });
+    if args.test_pattern {
+        launch_with(None);
+    } else if let Some(iso) = autostart {
+        launch(iso);
+    }
 
-    let mut viewport = eframe::egui::ViewportBuilder::default();
+    let mut viewport = eframe::egui::ViewportBuilder::default().with_inner_size([1024.0, 800.0]);
+    if let Some([x, y, w, h]) = args.window {
+        viewport = viewport.with_position([x, y]).with_inner_size([w, h]);
+    }
     if hidden {
         // Off screen, out of the taskbar and never activated, but still
         // drawing, so scripted runs can take window screenshots without
@@ -177,7 +189,6 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let options = eframe::NativeOptions {
         viewport: viewport
             .with_title("The Phantom Menace")
-            .with_inner_size([1024.0, 800.0])
             .with_active(!hidden),
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
@@ -191,6 +202,91 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     log!("window closed");
     stubs::summary();
     // The game thread and its helper threads end with the process.
+    std::process::exit(0)
+}
+
+/// What a game start and a relaunch need besides the disc image.
+struct Launch {
+    data: PathBuf,
+    game_args: Vec<String>,
+    software: bool,
+}
+
+static LAUNCH: std::sync::OnceLock<Launch> = std::sync::OnceLock::new();
+static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Starts the game from `iso` on its own thread; once per process (the
+/// game cannot be unloaded, so Reset and Stop relaunch the loader).
+pub fn launch(iso: PathBuf) {
+    launch_with(Some(iso));
+}
+
+/// Starts the game, or the test pattern when `iso` is `None`.
+fn launch_with(iso: Option<PathBuf>) {
+    let Some(config) = LAUNCH.get() else {
+        return;
+    };
+    if STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    present::set_state(present::GameState::Preparing);
+    let spawned = std::thread::Builder::new()
+        .name("game".into())
+        // The game ran on its process's main thread with a large stack.
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            present::mark_game_thread();
+            let Some(iso) = iso else {
+                publish_test_pattern();
+                return;
+            };
+            log!("image: {}", iso.display());
+            *CURRENT_ISO.lock().unwrap_or_else(|e| e.into_inner()) = Some(iso.clone());
+            if let Err(e) = start_game(&iso, &config.game_args, &config.data) {
+                log!("game failed to start: {e}");
+                present::set_state(present::GameState::Failed(e.to_string()));
+            }
+        });
+    if let Err(e) = spawned {
+        present::set_state(present::GameState::Failed(e.to_string()));
+    }
+}
+
+static CURRENT_ISO: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+/// The image the game was started from in this process.
+pub fn current_iso() -> Option<PathBuf> {
+    CURRENT_ISO.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// Whether the game was started in this process.
+pub fn started() -> bool {
+    STARTED.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Ends this process and starts the loader again in the same window
+/// place: with `iso` it starts that image at once (Reset, another disc),
+/// without it the new window waits for Play (Stop).
+pub fn relaunch(iso: Option<&std::path::Path>, window: Option<[f32; 4]>) -> Result<(), String> {
+    let config = LAUNCH.get().ok_or("loader not initialized")?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let mut command = std::process::Command::new(exe);
+    command.arg("--data").arg(&config.data);
+    if config.software {
+        command.arg("--software");
+    }
+    if let Some(iso) = iso {
+        command.arg("--iso").arg(iso);
+    }
+    if let Some([x, y, w, h]) = window {
+        command.arg("--window").arg(format!("{x},{y},{w},{h}"));
+    }
+    if !config.game_args.is_empty() {
+        command.arg("--").args(&config.game_args);
+    }
+    command.spawn().map_err(|e| e.to_string())?;
+    log!("relaunched the loader");
+    stubs::summary();
     std::process::exit(0)
 }
 
@@ -221,9 +317,13 @@ fn publish_test_pattern() {
     log!("published test pattern");
 }
 
-fn start_game(args: &Args, data: &std::path::Path) -> Result<(), Box<dyn Error>> {
+fn start_game(
+    iso_path: &std::path::Path,
+    game_args: &[String],
+    data: &std::path::Path,
+) -> Result<(), Box<dyn Error>> {
     let file =
-        File::open(&args.iso).map_err(|e| format!("cannot open {}: {e}", args.iso.display()))?;
+        File::open(iso_path).map_err(|e| format!("cannot open {}: {e}", iso_path.display()))?;
     let mut iso = IsoImage::open(BufReader::with_capacity(1 << 20, file.try_clone()?))?;
     let listing: Vec<DiscEntry> = iso
         .walk()?
@@ -278,7 +378,7 @@ fn start_game(args: &Args, data: &std::path::Path) -> Result<(), Box<dyn Error>>
 
     let exe_path = format!("{INSTALL_ROOT}\\{GAME_EXE}");
     let mut command_line = format!("\"{exe_path}\"");
-    for arg in &args.game_args {
+    for arg in game_args {
         command_line.push(' ');
         command_line.push_str(arg);
     }

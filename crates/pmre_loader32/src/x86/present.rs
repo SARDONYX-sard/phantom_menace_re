@@ -16,6 +16,8 @@ pub struct Frame {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GameState {
+    /// No game started yet (waiting for a disc image or for Play).
+    Idle,
     Preparing,
     Running,
     Exited(u32),
@@ -45,7 +47,7 @@ static SHARED: Mutex<Shared> = Mutex::new(Shared {
     frame: None,
     gpu_frame: None,
     gpu_latest: false,
-    state: GameState::Preparing,
+    state: GameState::Idle,
     repaint: None,
 });
 /// Increments with every published frame.
@@ -191,6 +193,34 @@ pub fn set_state(state: GameState) {
 
 pub fn state() -> GameState {
     lock().state.clone()
+}
+
+/// Whether the game is held at its next Flip.
+static PAUSED: Mutex<bool> = Mutex::new(false);
+static RESUMED: std::sync::Condvar = std::sync::Condvar::new();
+
+/// Pauses or resumes the game. The game stops at its next Flip and its
+/// sound is muted until it resumes.
+pub fn set_paused(paused: bool) {
+    *PAUSED.lock().unwrap_or_else(|e| e.into_inner()) = paused;
+    super::dsound::set_paused(paused);
+    if !paused {
+        RESUMED.notify_all();
+    }
+    super::log::log!("{}", if paused { "paused" } else { "resumed" });
+    request_repaint(&lock());
+}
+
+pub fn paused() -> bool {
+    *PAUSED.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Called by the game thread at every Flip: waits while paused.
+pub fn pause_point() {
+    let mut paused = PAUSED.lock().unwrap_or_else(|e| e.into_inner());
+    while *paused {
+        paused = RESUMED.wait(paused).unwrap_or_else(|e| e.into_inner());
+    }
 }
 
 pub fn frame_serial() -> u64 {

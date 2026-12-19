@@ -10,6 +10,8 @@
 //! 45   shot frames/a.png  # the latest game frame as PNG
 //! 46   gui  frames/w.png  # the whole window as PNG
 //! 47   settings           # open the settings window
+//! 50   pause              # hold the game (as the Pause button does)
+//! 55   resume
 //! 60   quit
 //! ```
 
@@ -41,6 +43,7 @@ enum Action {
     Gui(PathBuf),
     /// Opens the settings window.
     Settings,
+    Pause(bool),
     Quit,
 }
 
@@ -95,6 +98,8 @@ fn parse(text: &str) -> Result<Vec<Step>, String> {
             Some("shot") => Action::Shot(words.next().ok_or_else(|| err("shot needs a path"))?.into()),
             Some("gui") => Action::Gui(words.next().ok_or_else(|| err("gui needs a path"))?.into()),
             Some("settings") => Action::Settings,
+            Some("pause") => Action::Pause(true),
+            Some("resume") => Action::Pause(false),
             Some("quit") => Action::Quit,
             _ => return Err(err("unknown action")),
         };
@@ -141,6 +146,7 @@ pub fn start(path: &Path) -> Result<(), String> {
                         OPEN_SETTINGS.store(true, std::sync::atomic::Ordering::Relaxed);
                         present::wake_window();
                     }
+                    Action::Pause(paused) => present::set_paused(paused),
                     Action::Quit => {
                         log!("script: quit");
                         super::profile::finish();
