@@ -11,14 +11,16 @@ use super::dsound;
 pub struct LoaderApp {
     texture: Option<egui::TextureHandle>,
     shown_serial: u64,
+    shown_smooth: bool,
     /// Frames published by the game, counted over the last second.
     fps_window: (std::time::Instant, u64),
     fps: f64,
     settings: Settings,
     /// Input comes from an automation script, not the window.
     scripted: bool,
-    /// The GPU frame texture registered with egui: frame id, egui id.
-    gpu_texture: Option<(u64, egui::TextureId)>,
+    /// The GPU frame texture registered with egui: frame id, smooth, egui id.
+    gpu_texture: Option<(u64, bool, egui::TextureId)>,
+    show_settings: bool,
 }
 
 impl LoaderApp {
@@ -38,27 +40,38 @@ impl LoaderApp {
         Self {
             texture: None,
             shown_serial: 0,
+            shown_smooth: true,
             fps_window: (std::time::Instant::now(), 0),
             fps: 0.0,
             settings,
             scripted,
             gpu_texture: None,
+            show_settings: false,
         }
     }
 
     fn update_texture(&mut self, ctx: &egui::Context) {
         let serial = present::frame_serial();
-        if serial == self.shown_serial {
+        let smooth = self.settings.smooth;
+        if serial == self.shown_serial && smooth == self.shown_smooth {
             return;
         }
         self.shown_serial = serial;
+        self.shown_smooth = smooth;
+        // GPU frames are shown from their own texture.
+        if present::latest_gpu_frame().is_some() {
+            return;
+        }
         let Some(frame) = present::latest_frame() else {
             return;
         };
         let image =
             egui::ColorImage::from_rgba_unmultiplied([frame.width, frame.height], &frame.rgba);
-        // Nearest filtering keeps the 640x480 pixels sharp when scaled.
-        let options = egui::TextureOptions::NEAREST;
+        let options = if smooth {
+            egui::TextureOptions::LINEAR
+        } else {
+            egui::TextureOptions::NEAREST
+        };
         match &mut self.texture {
             Some(texture) => texture.set(image, options),
             None => self.texture = Some(ctx.load_texture("game-frame", image, options)),
@@ -67,24 +80,93 @@ impl LoaderApp {
 }
 
 impl LoaderApp {
+    /// The settings window. Everything applies at once except the game
+    /// resolution, which the game reads when it starts.
+    fn settings_window(&mut self, ctx: &egui::Context) {
+        let mut open = true;
+        egui::Window::new("Settings")
+            .open(&mut open)
+            .resizable(false)
+            .collapsible(false)
+            .show(ctx, |ui| {
+                let s = &mut self.settings;
+                egui::Grid::new("settings").num_columns(2).spacing([24.0, 8.0]).show(ui, |ui| {
+                    ui.label("Internal resolution");
+                    ui.horizontal(|ui| {
+                        for scale in 1..=4 {
+                            ui.radio_value(&mut s.render_scale, scale, format!("{scale}x"));
+                        }
+                    });
+                    ui.end_row();
+
+                    ui.label("Scaling");
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut s.smooth, true, "Smooth");
+                        ui.radio_value(&mut s.smooth, false, "Sharp");
+                    });
+                    ui.end_row();
+
+                    ui.label("Aspect ratio");
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut s.keep_aspect, true, "Keep");
+                        ui.radio_value(&mut s.keep_aspect, false, "Stretch");
+                    });
+                    ui.end_row();
+
+                    ui.label("Game resolution");
+                    ui.vertical(|ui| {
+                        ui.radio_value(&mut s.game_resolution, None, "As in OBI.INI");
+                        for res in settings::RESOLUTIONS {
+                            ui.radio_value(
+                                &mut s.game_resolution,
+                                Some(res),
+                                format!("{}x{}", res.0, res.1),
+                            );
+                        }
+                        ui.small("Applies the next time the game starts.");
+                    });
+                    ui.end_row();
+
+                    ui.label("Sound");
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut s.muted, "Mute");
+                        ui.add_enabled(
+                            !s.muted,
+                            egui::Slider::new(&mut s.volume, 0..=100).suffix("%"),
+                        );
+                    });
+                    ui.end_row();
+
+                    ui.label("Frame rate");
+                    ui.checkbox(&mut s.show_fps, "Show");
+                    ui.end_row();
+                });
+            });
+        if !open {
+            self.show_settings = false;
+        }
+    }
+
     /// The latest GPU frame as an egui texture, when the GPU drew the
     /// latest frame.
     fn gpu_image(&mut self, frame: &eframe::Frame) -> Option<(egui::TextureId, egui::Vec2)> {
         let gpu = super::present::latest_gpu_frame()?;
         let rs = frame.wgpu_render_state()?;
+        let smooth = self.settings.smooth;
         let id = match self.gpu_texture {
-            Some((frame_id, id)) if frame_id == gpu.id => id,
+            Some((frame_id, was_smooth, id)) if frame_id == gpu.id && was_smooth == smooth => id,
             old => {
                 let mut renderer = rs.renderer.write();
-                if let Some((_, old_id)) = old {
+                if let Some((_, _, old_id)) = old {
                     renderer.free_texture(&old_id);
                 }
-                let id = renderer.register_native_texture(
-                    &rs.device,
-                    &gpu.view,
-                    eframe::wgpu::FilterMode::Linear,
-                );
-                self.gpu_texture = Some((gpu.id, id));
+                let filter = if smooth {
+                    eframe::wgpu::FilterMode::Linear
+                } else {
+                    eframe::wgpu::FilterMode::Nearest
+                };
+                let id = renderer.register_native_texture(&rs.device, &gpu.view, filter);
+                self.gpu_texture = Some((gpu.id, smooth, id));
                 id
             }
         };
@@ -136,34 +218,30 @@ impl eframe::App for LoaderApp {
                     GameState::Exited(code) => format!("exited (code {code})"),
                     GameState::Failed(e) => format!("failed: {e}"),
                 });
-                if state == GameState::Running {
+                if state == GameState::Running && self.settings.show_fps {
                     ui.separator();
-                    ui.checkbox(&mut self.settings.show_fps, "FPS");
-                    if self.settings.show_fps {
-                        ui.label(format!("{:.0}", self.fps));
+                    ui.label(format!("{:.0} fps", self.fps));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.toggle_value(&mut self.show_settings, "Settings");
+                    let label = if self.settings.muted { "Unmute" } else { "Mute" };
+                    if ui.button(label).clicked() {
+                        self.settings.muted = !self.settings.muted;
                     }
-                }
-                ui.separator();
-                ui.checkbox(&mut self.settings.muted, "Mute");
-                ui.add_enabled(
-                    !self.settings.muted,
-                    egui::Slider::new(&mut self.settings.volume, 0..=100)
-                        .text("Volume")
-                        .suffix("%"),
-                );
-                ui.separator();
-                ui.add(
-                    egui::Slider::new(&mut self.settings.render_scale, 1..=4)
-                        .text("Scale")
-                        .suffix("x"),
-                );
-                super::gpu::set_scale(self.settings.render_scale);
-                if self.settings != before && !self.scripted {
-                    dsound::set_master(self.settings.volume, self.settings.muted);
-                    settings::save(&self.settings);
-                }
+                });
             });
         });
+        if super::script::take_open_settings() {
+            self.show_settings = true;
+        }
+        if self.show_settings {
+            self.settings_window(&ctx);
+        }
+        super::gpu::set_scale(self.settings.render_scale);
+        if self.settings != before && !self.scripted {
+            dsound::set_master(self.settings.volume, self.settings.muted);
+            settings::save(&self.settings);
+        }
 
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(egui::Color32::BLACK))
@@ -173,10 +251,14 @@ impl eframe::App for LoaderApp {
                     .map(|t| (t.id(), t.resolution_vec2()))
             }) {
                 Some((texture_id, size)) => {
-                    // Letterbox the game image at its aspect ratio.
+                    // Letterbox the game image at its aspect ratio, or fill.
                     let available = ui.available_size();
-                    let scale = (available.x / size.x).min(available.y / size.y).max(0.0);
-                    let shown = egui::vec2(size.x * scale, size.y * scale);
+                    let shown = if self.settings.keep_aspect {
+                        let scale = (available.x / size.x).min(available.y / size.y).max(0.0);
+                        egui::vec2(size.x * scale, size.y * scale)
+                    } else {
+                        available
+                    };
                     ui.centered_and_justified(|ui| {
                         ui.add(egui::Image::new((texture_id, shown)));
                     });

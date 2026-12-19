@@ -2,11 +2,23 @@
 //! data directory.
 
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use super::log::log;
 
 static PATH: OnceLock<PathBuf> = OnceLock::new();
+
+/// Game resolutions offered in the settings (the game reads its resolution
+/// from OBI.INI when it starts).
+pub const RESOLUTIONS: [(u32, u32); 7] = [
+    (640, 480),
+    (800, 600),
+    (1024, 768),
+    (1280, 960),
+    (1280, 1024),
+    (1600, 1200),
+    (1920, 1080),
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
@@ -16,6 +28,12 @@ pub struct Settings {
     pub show_fps: bool,
     /// GPU internal resolution as a multiple of the game's.
     pub render_scale: u32,
+    /// Smooth (linear) scaling of the picture to the window.
+    pub smooth: bool,
+    /// Keep the game's aspect ratio (letterbox) instead of stretching.
+    pub keep_aspect: bool,
+    /// Resolution given to the game instead of OBI.INI's; `None` keeps it.
+    pub game_resolution: Option<(u32, u32)>,
 }
 
 impl Default for Settings {
@@ -25,37 +43,52 @@ impl Default for Settings {
             muted: false,
             show_fps: true,
             render_scale: 2,
+            smooth: true,
+            keep_aspect: true,
+            game_resolution: None,
         }
     }
+}
+
+/// The game resolution in effect for this run (fixed at startup).
+static GAME_RESOLUTION: Mutex<Option<(u32, u32)>> = Mutex::new(None);
+
+/// What the game should read for OBI.INI's `screen_width`/`screen_height`.
+pub fn game_resolution() -> Option<(u32, u32)> {
+    *GAME_RESOLUTION.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Reads the settings from `data`; missing or bad values keep their default.
 pub fn load(data: &Path) -> Settings {
     let path = PATH.get_or_init(|| data.join("settings.ini"));
     let mut settings = Settings::default();
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return settings;
-    };
-    for line in text.lines() {
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
-        match key.trim() {
-            "volume" => {
-                if let Ok(v) = value.trim().parse::<u32>() {
-                    settings.volume = v.min(100);
+    if let Ok(text) = std::fs::read_to_string(path) {
+        for line in text.lines() {
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            let value = value.trim();
+            let number = value.parse::<u32>().ok();
+            let flag = value == "1";
+            match key.trim() {
+                "volume" => settings.volume = number.map_or(settings.volume, |v| v.min(100)),
+                "render_scale" => {
+                    settings.render_scale = number.map_or(settings.render_scale, |v| v.clamp(1, 8));
                 }
-            }
-            "render_scale" => {
-                if let Ok(v) = value.trim().parse::<u32>() {
-                    settings.render_scale = v.clamp(1, 8);
+                "muted" => settings.muted = flag,
+                "show_fps" => settings.show_fps = flag,
+                "smooth" => settings.smooth = flag,
+                "keep_aspect" => settings.keep_aspect = flag,
+                "game_resolution" => {
+                    settings.game_resolution = value
+                        .split_once('x')
+                        .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
                 }
+                _ => {}
             }
-            "muted" => settings.muted = value.trim() == "1",
-            "show_fps" => settings.show_fps = value.trim() == "1",
-            _ => {}
         }
     }
+    *GAME_RESOLUTION.lock().unwrap_or_else(|e| e.into_inner()) = settings.game_resolution;
     settings
 }
 
@@ -63,12 +96,18 @@ pub fn save(settings: &Settings) {
     let Some(path) = PATH.get() else {
         return;
     };
+    let resolution = settings
+        .game_resolution
+        .map_or_else(|| "obi.ini".to_owned(), |(w, h)| format!("{w}x{h}"));
     let text = format!(
-        "volume={}\nmuted={}\nshow_fps={}\nrender_scale={}\n",
+        "volume={}\nmuted={}\nshow_fps={}\nrender_scale={}\nsmooth={}\nkeep_aspect={}\ngame_resolution={}\n",
         settings.volume,
         u8::from(settings.muted),
         u8::from(settings.show_fps),
-        settings.render_scale
+        settings.render_scale,
+        u8::from(settings.smooth),
+        u8::from(settings.keep_aspect),
+        resolution,
     );
     if let Err(e) = std::fs::write(path, text) {
         log!("settings: cannot write {}: {e}", path.display());

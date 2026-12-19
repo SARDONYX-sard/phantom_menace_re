@@ -9,6 +9,7 @@
 //! 40   key  UP 3000       # hold for 3 s
 //! 45   shot frames/a.png  # the latest game frame as PNG
 //! 46   gui  frames/w.png  # the whole window as PNG
+//! 47   settings           # open the settings window
 //! 60   quit
 //! ```
 
@@ -21,6 +22,13 @@ use super::{input, present};
 /// A window screenshot the script asked for, taken by the window.
 static GUI_SHOT: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 
+static OPEN_SETTINGS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the script asked to open the settings window (window thread).
+pub fn take_open_settings() -> bool {
+    OPEN_SETTINGS.swap(false, std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The path of a pending window screenshot, if any (window thread).
 pub fn take_gui_request() -> Option<PathBuf> {
     GUI_SHOT.lock().unwrap_or_else(|e| e.into_inner()).take()
@@ -31,6 +39,8 @@ enum Action {
     Shot(PathBuf),
     /// The whole window, status bar included, as the window draws it.
     Gui(PathBuf),
+    /// Opens the settings window.
+    Settings,
     Quit,
 }
 
@@ -84,6 +94,7 @@ fn parse(text: &str) -> Result<Vec<Step>, String> {
             }
             Some("shot") => Action::Shot(words.next().ok_or_else(|| err("shot needs a path"))?.into()),
             Some("gui") => Action::Gui(words.next().ok_or_else(|| err("gui needs a path"))?.into()),
+            Some("settings") => Action::Settings,
             Some("quit") => Action::Quit,
             _ => return Err(err("unknown action")),
         };
@@ -124,6 +135,10 @@ pub fn start(path: &Path) -> Result<(), String> {
                     },
                     Action::Gui(path) => {
                         *GUI_SHOT.lock().unwrap_or_else(|e| e.into_inner()) = Some(path);
+                        present::wake_window();
+                    }
+                    Action::Settings => {
+                        OPEN_SETTINGS.store(true, std::sync::atomic::Ordering::Relaxed);
                         present::wake_window();
                     }
                     Action::Quit => {

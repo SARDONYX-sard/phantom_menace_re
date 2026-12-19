@@ -702,6 +702,24 @@ pub unsafe extern "system" fn get_private_profile_string_a(
 ) -> u32 {
     // SAFETY: the game passes a C string.
     let path = unsafe { path_arg(file) }.unwrap_or_default();
+    // The loader's game resolution setting replaces OBI.INI's.
+    if let Some((w, h)) = super::settings::game_resolution()
+        && path.to_ascii_lowercase().ends_with("obi.ini")
+    {
+        // SAFETY: the key is a C string or null.
+        let name = unsafe { text::cstr(key) }.map(text::decode).unwrap_or_default();
+        let value = match name.to_ascii_lowercase().as_str() {
+            "screen_width" => Some(w),
+            "screen_height" => Some(h),
+            _ => None,
+        };
+        if let Some(value) = value {
+            let cap = usize::try_from(size).unwrap_or(0);
+            // SAFETY: the caller provides `size` writable bytes.
+            let copied = unsafe { text::copy_out(out, cap, value.to_string().as_bytes()) };
+            return u32::try_from(copied).unwrap_or(0);
+        }
+    }
     match state::get().vfs.resolve(&path) {
         Resolved::Outside(_) => {
             // SAFETY: arguments passed through unchanged.
