@@ -20,6 +20,9 @@ const USAGE: &str = "\
 usage: cargo xtask <command> [options]
 
 commands:
+  install-bin <DIR> [--release] [CARGO ARGS...]
+                           build phantom_menace_re.exe and copy it into DIR
+                           (also `cargo install-bin <DIR>`)
   ls                       list every file in the image
   manifest [--out FILE]    write a JSON manifest (path, size, SHA-256) of the image
   pe <PATH-IN-IMAGE>       dump PE headers, sections, imports and exports
@@ -386,8 +389,65 @@ fn run() -> Result<()> {
 }
 
 fn main() {
+    let mut raw = std::env::args().skip(1);
+    if raw.next().as_deref() == Some("install-bin") {
+        let rest: Vec<String> = raw.collect();
+        if let Err(e) = install_bin(&rest) {
+            eprintln!("error: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if let Err(e) = run() {
         eprintln!("error: {e}");
         std::process::exit(1);
     }
+}
+
+/// The game executable's binary name.
+const GAME_BIN: &str = "phantom_menace_re";
+
+/// `cargo install-bin <dir> [--release] [cargo args...]`: builds the game
+/// executable and copies it into `<dir>` (created if needed). It needs
+/// nothing beside it: settings, saves and logs go to `<dir>/pmre_data`.
+fn install_bin(args: &[String]) -> Result<()> {
+    let (dir, cargo_args) = match args.split_first() {
+        Some((dir, rest)) if !dir.starts_with('-') => (PathBuf::from(dir), rest),
+        _ => return Err("usage: cargo install-bin <dir> [--release] [cargo args...]".into()),
+    };
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    // Diagnostics go to the terminal; stdout carries the JSON that says
+    // where the executable landed (target and CARGO_TARGET_DIR included).
+    let mut child = std::process::Command::new(cargo)
+        .args(["build", "-p", "pmre_loader32", "--bin", GAME_BIN])
+        .arg("--message-format=json-render-diagnostics")
+        .args(cargo_args)
+        .stdout(std::process::Stdio::piped())
+        .spawn()?;
+    let mut exe = None;
+    if let Some(stdout) = child.stdout.take() {
+        for line in io::BufRead::lines(BufReader::new(stdout)).map_while(io::Result::ok) {
+            exe = executable_in(&line).or(exe);
+        }
+    }
+    if !child.wait()?.success() {
+        return Err("cargo build failed".into());
+    }
+    let exe = exe.ok_or("cargo built no phantom_menace_re executable")?;
+    std::fs::create_dir_all(&dir)?;
+    let file_name = exe.file_name().ok_or("executable has no file name")?;
+    let target = dir.join(file_name);
+    std::fs::copy(&exe, &target)?;
+    eprintln!("installed {}", target.display());
+    Ok(())
+}
+
+/// The game executable, if `line` (one of cargo's JSON messages) announces
+/// it.
+fn executable_in(line: &str) -> Option<PathBuf> {
+    let message: serde_json::Value = serde_json::from_str(line).ok()?;
+    if message["reason"] != "compiler-artifact" || message["target"]["name"] != GAME_BIN {
+        return None;
+    }
+    message["executable"].as_str().map(PathBuf::from)
 }
