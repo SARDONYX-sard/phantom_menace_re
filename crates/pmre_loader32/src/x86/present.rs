@@ -27,6 +27,8 @@ pub enum GameState {
 /// A frame the GPU renderer drew, in a texture of the window's device.
 #[derive(Clone)]
 pub struct GpuFrame {
+    /// Internal rendering multiplier of this particular texture.
+    pub render_scale: usize,
     /// Changes when the texture behind `view` is replaced.
     pub id: u64,
     pub view: eframe::wgpu::TextureView,

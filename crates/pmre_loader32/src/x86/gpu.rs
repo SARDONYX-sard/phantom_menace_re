@@ -1222,57 +1222,78 @@ pub fn clear_depth(s: &mut SurfaceState, value: f32) {
 pub fn read_back(s: &mut SurfaceState) {
     let start = std::time::Instant::now();
     let Some(target) = s.gpu.as_ref() else { return };
-    let (tw, th) = target.pixel_size();
     let scale = target.scale as usize;
     let texture = target.texture.clone();
-    let data = with_renderer(|ctx, r| {
-        let bytes_per_row = (tw * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-        let buffer = ctx.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("pmre_readback"),
-            size: u64::from(bytes_per_row) * u64::from(th),
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        r.flush_with(ctx, |encoder| {
-            encoder.copy_texture_to_buffer(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &texture,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d::ZERO,
-                    aspect: wgpu::TextureAspect::All,
+    let Some((data, row)) = read_texture(&texture, true) else {
+        return;
+    };
+    copy_pixels(s, scale, data, row);
+    perf::add(&perf::READBACK_NS, start);
+}
+
+/// The display texture has already been submitted. Reading it from the
+/// streaming worker must not flush the game's pending draw commands.
+pub fn display_pixels(frame: &present::GpuFrame) -> Option<(Vec<u8>, usize)> {
+    read_texture(frame.view.texture(), false)
+}
+
+fn read_texture(texture: &wgpu::Texture, flush: bool) -> Option<(Vec<u8>, usize)> {
+    let ctx = CONTEXT.get()?;
+    let (tw, th) = (texture.width(), texture.height());
+    let bytes_per_row = (tw * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let buffer = ctx.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("pmre_readback"),
+        size: u64::from(bytes_per_row) * u64::from(th),
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let copy = |encoder: &mut wgpu::CommandEncoder| {
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(bytes_per_row),
+                    rows_per_image: None,
                 },
-                wgpu::TexelCopyBufferInfo {
-                    buffer: &buffer,
-                    layout: wgpu::TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some(bytes_per_row),
-                        rows_per_image: None,
-                    },
-                },
-                wgpu::Extent3d {
-                    width: tw,
-                    height: th,
-                    depth_or_array_layers: 1,
-                },
-            );
-        });
-        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        if let Err(e) = ctx.device.poll(wgpu::PollType::wait_indefinitely()) {
-            log!("gpu: read back failed: {e}");
+            },
+            wgpu::Extent3d {
+                width: tw,
+                height: th,
+                depth_or_array_layers: 1,
+            },
+        );
+    };
+    if flush {
+        with_renderer(|ctx, r| r.flush_with(ctx, copy))?;
+    } else {
+        let mut encoder = ctx.device.create_command_encoder(&Default::default());
+        copy(&mut encoder);
+        ctx.queue.submit([encoder.finish()]);
+    }
+    buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    if let Err(e) = ctx.device.poll(wgpu::PollType::wait_indefinitely()) {
+        log!("gpu: read back failed: {e}");
+        return None;
+    }
+    let data = match buffer.slice(..).get_mapped_range() {
+        Ok(view) => view.to_vec(),
+        Err(e) => {
+            log!("gpu: read back mapping failed: {e}");
             return None;
         }
-        let data = match buffer.slice(..).get_mapped_range() {
-            Ok(view) => view.to_vec(),
-            Err(e) => {
-                log!("gpu: read back mapping failed: {e}");
-                return None;
-            }
-        };
-        buffer.unmap();
-        Some((data, bytes_per_row as usize))
-    })
-    .flatten();
-    let Some((data, row)) = data else { return };
+    };
+    buffer.unmap();
+    Some((data, bytes_per_row as usize))
+}
+
+fn copy_pixels(s: &mut SurfaceState, scale: usize, data: Vec<u8>, row: usize) {
     let f = s.format;
     let bytes = f.bytes();
     let pitch = s.pitch as usize;
@@ -1299,7 +1320,6 @@ pub fn read_back(s: &mut SurfaceState) {
         }
     }
     s.generation = s.generation.wrapping_add(1);
-    perf::add(&perf::READBACK_NS, start);
 }
 
 /// Shows the GPU copy of the front buffer in the window.
@@ -1321,7 +1341,9 @@ pub fn present(s: &SurfaceState) {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: COLOR_FORMAT,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_DST
+                    | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
             });
             // egui blends in gamma space: the game's pixels go in unchanged.
@@ -1345,6 +1367,7 @@ pub fn present(s: &SurfaceState) {
         r.textures
             .retain(|_, t| t.last_used.saturating_add(TEXTURE_LIFETIME) >= frame);
         Some(present::GpuFrame {
+            render_scale: target.scale as usize,
             id,
             view,
             width: tw as usize,

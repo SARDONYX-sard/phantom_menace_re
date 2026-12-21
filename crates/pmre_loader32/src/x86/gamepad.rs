@@ -26,8 +26,9 @@ const JOYERR_UNPLUGGED: u32 = 167;
 const JOY_POVCENTERED: u32 = 0xFFFF;
 
 /// Controller state as `JOYINFOEX` reports it.
-#[derive(Clone, Copy, Debug)]
-struct Pad {
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+pub(super) struct Pad {
+    #[serde(skip)]
     name: [u8; 32],
     axes: [u32; 6],
     buttons: u32,
@@ -35,6 +36,27 @@ struct Pad {
 }
 
 static PAD: Mutex<Option<Pad>> = Mutex::new(None);
+static REMOTE: Mutex<Option<Pad>> = Mutex::new(None);
+
+pub fn snapshot(focused: bool) -> Pad {
+    if focused {
+        PAD.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or(IDLE)
+    } else {
+        IDLE
+    }
+}
+
+pub fn set_remote(pad: Option<Pad>) {
+    *REMOTE.lock().unwrap() = pad.map(|mut p| {
+        p.name = IDLE.name;
+        p.axes = p.axes.map(|v| v.min(65535));
+        p.buttons &= 0xfff;
+        p.pov = p.pov.min(JOY_POVCENTERED);
+        p
+    });
+}
 /// Whether the game receives the controller: only while the window has
 /// focus, like the keyboard, and never in scripted runs.
 static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -157,14 +179,13 @@ fn pad(id: u32) -> Option<Pad> {
     if id != 0 {
         return None;
     }
+    if let Some(remote) = *REMOTE.lock().unwrap() {
+        return Some(remote);
+    }
     if !ACTIVE.load(Ordering::Relaxed) {
         return Some(IDLE);
     }
-    Some(
-        PAD.lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .unwrap_or(IDLE),
-    )
+    Some(snapshot(true))
 }
 
 pub unsafe extern "system" fn joy_get_num_devs() -> u32 {

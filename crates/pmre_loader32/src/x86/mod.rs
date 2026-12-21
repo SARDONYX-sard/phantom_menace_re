@@ -26,6 +26,7 @@ mod present;
 mod profile;
 mod raster;
 mod registry;
+mod remote;
 mod script;
 mod settings;
 mod state;

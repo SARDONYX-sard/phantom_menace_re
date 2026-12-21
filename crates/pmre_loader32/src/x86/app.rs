@@ -10,6 +10,8 @@ use super::present::{self, GameState};
 use super::settings::{self, Settings};
 
 pub struct LoaderApp {
+    remote: super::remote::Remote,
+    resume_after_guest: bool,
     texture: Option<egui::TextureHandle>,
     shown_serial: u64,
     shown_smooth: bool,
@@ -67,6 +69,8 @@ impl LoaderApp {
             backend.as_deref().unwrap_or("none")
         );
         Self {
+            remote: super::remote::Remote::default(),
+            resume_after_guest: false,
             texture: None,
             shown_serial: 0,
             shown_smooth: true,
@@ -89,6 +93,15 @@ impl LoaderApp {
     }
 
     fn update_texture(&mut self, ctx: &egui::Context) {
+        if self.remote.guest() {
+            if let Some(image) = self
+                .remote
+                .guest_frame(self.settings.smooth != self.shown_smooth)
+            {
+                self.upload_frame(ctx, image);
+            }
+            return;
+        }
         let serial = present::frame_serial();
         let smooth = self.settings.smooth;
         if serial == self.shown_serial && smooth == self.shown_smooth {
@@ -105,7 +118,12 @@ impl LoaderApp {
         };
         let image =
             egui::ColorImage::from_rgba_unmultiplied([frame.width, frame.height], &frame.rgba);
-        let options = if smooth {
+        self.upload_frame(ctx, image);
+    }
+
+    fn upload_frame(&mut self, ctx: &egui::Context, image: impl Into<egui::ImageData>) {
+        self.shown_smooth = self.settings.smooth;
+        let options = if self.shown_smooth {
             egui::TextureOptions::LINEAR
         } else {
             egui::TextureOptions::NEAREST
@@ -455,7 +473,11 @@ impl LoaderApp {
             return;
         }
         let release = ctx.input(|i| i.modifiers.ctrl && i.modifiers.alt);
-        if release || !focused || present::paused() || present::state() != GameState::Running {
+        if release
+            || !focused
+            || (!self.remote.guest()
+                && (present::paused() || present::state() != GameState::Running))
+        {
             self.set_mouse_captured(ctx, false);
         }
     }
@@ -472,7 +494,7 @@ impl LoaderApp {
         self.menu_keys.retain(|&(dik, until)| {
             let held = !now_all && until > now;
             if !held {
-                super::input::inject_key(dik, false);
+                super::input::menu_key(dik, false, self.remote.guest());
             }
             held
         });
@@ -497,13 +519,16 @@ impl LoaderApp {
         let now = std::time::Instant::now();
         // Menus with their own arrow take the mouse itself; elsewhere a
         // click is Enter.
-        let pointer = super::tweaks::menu_pointer_origin();
+        let pointer = (!self.remote.guest())
+            .then(super::tweaks::menu_pointer_origin)
+            .flatten();
         match pointer {
             Some(origin) => self.menu_pointer(ctx, response, origin),
             None => self.menu_pointer_at = None,
         }
+        let guest = self.remote.guest();
         let mut press = |dik: u8| {
-            super::input::inject_key(dik, true);
+            super::input::menu_key(dik, true, guest);
             self.menu_keys.push((
                 dik,
                 now.checked_add(std::time::Duration::from_millis(100))
@@ -511,7 +536,9 @@ impl LoaderApp {
             ));
             ctx.request_repaint_after(std::time::Duration::from_millis(20));
         };
-        if pointer.is_none() && response.clicked() {
+        if guest && self.remote.mouse_mode() == 2 {
+            self.remote.menu_pointer(response);
+        } else if pointer.is_none() && response.clicked() {
             press(DIK_RETURN);
         }
         if response.secondary_clicked() {
@@ -764,16 +791,38 @@ impl LoaderApp {
 impl eframe::App for LoaderApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        let focused = ctx.input(|i| i.focused);
-        self.update_mouse_capture(&ctx, focused);
-        if !self.scripted {
-            super::input::feed(&ctx, focused, self.mouse_captured);
-        }
-        super::gamepad::set_active(focused && !self.scripted);
-        self.window_screenshots(&ctx);
-        self.update_texture(&ctx);
-        let gpu_image = self.gpu_image(frame);
         let state = present::state();
+        let was_guest = self.remote.guest();
+        self.remote.poll(&ctx, &state);
+        if self.remote.open {
+            self.remote.window(&ctx, &state);
+        }
+        let guest = self.remote.guest();
+        if was_guest != guest {
+            self.texture = None;
+            self.shown_serial = u64::MAX;
+            self.menu_keys.clear();
+            self.menu_wheel = 0.;
+            self.menu_pointer_at = None;
+            self.set_mouse_captured(&ctx, false);
+            super::input::feed(&ctx, false, false, was_guest);
+            if !guest && self.resume_after_guest {
+                present::set_paused(false);
+                self.resume_after_guest = false;
+            }
+        }
+        if guest && state == GameState::Running && !present::paused() {
+            present::set_paused(true);
+            self.resume_after_guest = true;
+        }
+        let controlled = self.remote.controlled();
+        let focused = ctx.input(|i| i.focused) && !self.remote.open && !controlled;
+        self.update_mouse_capture(&ctx, focused);
+        if !self.scripted && !controlled {
+            super::input::feed(&ctx, focused, self.mouse_captured, guest);
+        }
+        super::gamepad::set_active(focused && !self.scripted && !guest);
+        self.window_screenshots(&ctx);
         let (since, first) = self.fps_window;
         let elapsed = since.elapsed().as_secs_f64();
         if elapsed >= 1.0 {
@@ -785,6 +834,21 @@ impl eframe::App for LoaderApp {
         let before = self.settings.clone();
         egui::Panel::top("status").show(ui, |ui| {
             ui.horizontal(|ui| {
+                if guest {
+                    self.remote.button(ui);
+                    ui.menu_button(tr("Scaling"), |ui| {
+                        ui.radio_value(&mut self.settings.smooth, true, tr("Smooth"));
+                        ui.radio_value(&mut self.settings.smooth, false, tr("Sharp"));
+                        ui.separator();
+                        ui.label(tr("Aspect ratio"));
+                        ui.radio_value(&mut self.settings.keep_aspect, true, tr("Keep"));
+                        ui.radio_value(&mut self.settings.keep_aspect, false, tr("Stretch"));
+                    });
+                    if self.mouse_captured {
+                        ui.label(tr("Mouse captured: Ctrl+Alt to release"));
+                    }
+                    return;
+                }
                 self.controls(ui, &state);
                 ui.separator();
                 ui.label(match &state {
@@ -805,6 +869,9 @@ impl eframe::App for LoaderApp {
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.toggle_value(&mut self.show_settings, tr("Settings"));
+                    if !self.scripted {
+                        self.remote.button(ui);
+                    }
                     let label = if self.settings.muted {
                         tr("Unmute")
                     } else {
@@ -841,6 +908,8 @@ impl eframe::App for LoaderApp {
             dsound::set_master(self.settings.volume, self.settings.muted);
         }
 
+        self.update_texture(&ctx);
+        let gpu_image = if guest { None } else { self.gpu_image(frame) };
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(egui::Color32::BLACK))
             .show(ui, |ui| {
@@ -864,9 +933,16 @@ impl eframe::App for LoaderApp {
                                 )
                             })
                             .inner;
-                        let playing =
-                            state == GameState::Running && !present::paused() && !self.scripted;
-                        let uses_mouse = super::tweaks::game_uses_mouse();
+                        let playing = (guest
+                            || (state == GameState::Running && !present::paused()))
+                            && !self.scripted
+                            && !controlled
+                            && !self.remote.open;
+                        let uses_mouse = if guest {
+                            Some(self.remote.mouse_mode() == 1)
+                        } else {
+                            super::tweaks::game_uses_mouse()
+                        };
                         self.release_menu_keys(&ctx, uses_mouse != Some(false) || !playing);
                         match uses_mouse {
                             // In play a click gives the game the mouse.
@@ -885,6 +961,9 @@ impl eframe::App for LoaderApp {
                             }
                             None => {}
                         }
+                    }
+                    None if guest => {
+                        ui.centered_and_justified(|ui| ui.label(tr("Waiting for video…")));
                     }
                     None if state == GameState::Idle => self.start_screen(ui),
                     None => {
@@ -906,6 +985,8 @@ impl eframe::App for LoaderApp {
                     }
                 }
             });
+
+        self.remote.send_input(focused);
 
         // Whatever changed this frame (the settings window, the start
         // screen, the status bar) is written once it differs from the file.

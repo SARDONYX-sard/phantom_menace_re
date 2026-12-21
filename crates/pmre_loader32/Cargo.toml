@@ -23,6 +23,11 @@ pmre_pe.workspace = true
 pmre_vfs.workspace = true
 eframe.workspace = true
 gilrs.workspace = true
+getrandom = "0.4"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+serde.workspace = true
+snow = "0.10"
+wasapi = "0.28"
 rfd.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] }
 sys-locale.workspace = true
@@ -30,6 +35,9 @@ windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Gdi",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
     "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_Console",

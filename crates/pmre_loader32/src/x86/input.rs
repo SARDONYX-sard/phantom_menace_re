@@ -27,6 +27,7 @@ pub enum Device {
 }
 
 struct State {
+    client: bool,
     keys: [bool; 256],
     buttons: [bool; 8],
     /// Motion not yet reported by `GetDeviceState`.
@@ -38,15 +39,37 @@ struct State {
     modifiers: egui::Modifiers,
 }
 
-static STATE: Mutex<State> = Mutex::new(State {
-    keys: [false; 256],
-    buttons: [false; 8],
-    motion: [0; 3],
-    keyboard: VecDeque::new(),
-    mouse: VecDeque::new(),
-    sequence: 0,
-    modifiers: egui::Modifiers::NONE,
-});
+const fn empty_state(client: bool) -> State {
+    State {
+        client,
+        keys: [false; 256],
+        buttons: [false; 8],
+        motion: [0; 3],
+        keyboard: VecDeque::new(),
+        mouse: VecDeque::new(),
+        sequence: 0,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+static STATE: Mutex<State> = Mutex::new(empty_state(false));
+static CLIENT: Mutex<State> = Mutex::new(empty_state(true));
+
+pub fn client_snapshot() -> (Vec<u8>, [i32; 3], [bool; 8]) {
+    let mut state = CLIENT.lock().unwrap();
+    let keys = (0..=255u8)
+        .filter(|&dik| state.keys[usize::from(dik)])
+        .collect();
+    (keys, std::mem::take(&mut state.motion), state.buttons)
+}
+
+pub fn menu_key(dik: u8, down: bool, client: bool) {
+    if client {
+        CLIENT.lock().unwrap().key(dik, down);
+    } else {
+        inject_key(dik, down);
+    }
+}
 
 static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 
@@ -60,6 +83,9 @@ fn now_ms() -> u32 {
 
 impl State {
     fn push(&mut self, device: Device, offset: u32, data: u32) {
+        if self.client {
+            return;
+        }
         self.sequence = self.sequence.wrapping_add(1);
         let event = Event {
             offset,
@@ -126,7 +152,9 @@ impl State {
         let slot = &mut self.keys[usize::from(dik)];
         if *slot != down {
             *slot = down;
-            super::window::post_key(dik, down);
+            if !self.client {
+                super::window::post_key(dik, down);
+            }
             self.push(
                 Device::Keyboard,
                 u32::from(dik),
@@ -149,6 +177,23 @@ pub fn inject_mouse_motion(dx: i32, dy: i32) {
 /// Presses or releases a mouse button from an automation script.
 pub fn inject_mouse_button(index: usize, down: bool) {
     lock().mouse_button(index, down);
+}
+
+/// Apply the peer's complete key/button state, including releases.
+pub fn remote(keys: &[u8], buttons: [bool; 8], motion: [i32; 3]) {
+    let mut state = lock();
+    let mut held = [false; 256];
+    for &dik in keys {
+        held[usize::from(dik)] = true;
+    }
+    for dik in 0..=255u8 {
+        state.key(dik, held[usize::from(dik)]);
+    }
+    for (index, down) in buttons.into_iter().enumerate() {
+        state.mouse_button(index, down);
+    }
+    let [x, y, z] = motion.map(|v| v.clamp(-32767, 32767));
+    state.mouse_motion(x, y, z);
 }
 
 /// The keyboard as `GetDeviceState` reports it: 0x80 for keys held down.
@@ -196,8 +241,12 @@ const DIMOFS_BUTTON0: u32 = 12;
 /// Takes the window's input events for this frame. `capture` says whether
 /// the game should receive the keyboard (the window is focused), `mouse`
 /// whether it has the mouse (captured by a click).
-pub fn feed(ctx: &egui::Context, capture: bool, mouse: bool) {
-    let mut state = lock();
+pub fn feed(ctx: &egui::Context, capture: bool, mouse: bool, client: bool) {
+    let mut state = if client {
+        CLIENT.lock().unwrap()
+    } else {
+        lock()
+    };
     if !mouse || !capture {
         for index in 0..8 {
             state.mouse_button(index, false);
