@@ -19,7 +19,7 @@
 
 ## 2. ISOの調査結果（2026-12-19時点）
 
-ISO 9660、ボリューム名`ThePhantomMenace`、作成日2000-05-27、739ファイル、674,928,640バイト、SHA-256 `c1dff306dc6261cdf12f5efd31b72cdfa01ec5b74b56162503bfa12d8466347f`。Jolietはなく、プライマリボリュームの名前に大文字小文字の混在や空白が含まれる（規格外。`Install/`、`THE PHANTOM MENACE.LNK`など）。全ファイルのハッシュは[manifest_tpm_pc_ja.json](docs/compatibility/manifest_tpm_pc_ja.json)にある。
+ISO 9660、ボリューム名`ThePhantomMenace`、作成日2000-05-27、739ファイル、674,928,640バイト、SHA-256 `c1dff306dc6261cdf12f5efd31b72cdfa01ec5b74b56162503bfa12d8466347f`。Jolietはなく、プライマリボリュームの名前に大文字小文字の混在や空白が含まれる（規格外。`Install/`、`THE PHANTOM MENACE.LNK`など）。全ファイルのハッシュは[manifest_tpm_pc_ja.json](../compatibility/manifest_tpm_pc_ja.json)にある。
 
 |パス|内容|扱い|
 |---|---|---|
