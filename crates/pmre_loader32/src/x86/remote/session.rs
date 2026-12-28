@@ -17,7 +17,7 @@ use eframe::egui;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Controls {
-    keys: Vec<u8>,
+    keys: input::HeldKeys,
     motion: [i32; 3],
     buttons: [bool; 8],
     pad: gamepad::Pad,
@@ -48,7 +48,7 @@ pub(super) struct Shared {
     pub frame: Mutex<Option<egui::ColorImage>>,
     pub mouse: AtomicU8,
     pub audio: Audio,
-    pub controls: Mutex<VecDeque<Controls>>,
+    controls: Mutex<VecDeque<Controls>>,
     stop: AtomicBool,
     socket: Mutex<Option<TcpStream>>,
 }
@@ -115,7 +115,7 @@ impl Shared {
                     }
                 });
             }
-            if !cfg!(test) {
+            if !cfg!(test) && !(cfg!(feature = "remote-smoke") && address.ip().is_loopback()) {
                 scope.spawn(|| self.audio.run(host, &self.stop));
             }
             let reader = scope.spawn(|| {
@@ -135,10 +135,13 @@ impl Shared {
 
     fn send_input(&self, channel: &Channel) -> io::Result<()> {
         let mut beat = Instant::now();
+        let mut data = Vec::with_capacity(256);
         while !self.stop.load(Relaxed) {
-            let next = self.controls.lock().unwrap().pop_front();
+            let next = self.pop_input();
             if let Some(input) = next {
-                channel.send(&serde_json::to_vec(&input)?)?;
+                data.clear();
+                serde_json::to_writer(&mut data, &input)?;
+                channel.send(&data)?;
                 beat = Instant::now();
             } else if beat.elapsed() >= Duration::from_millis(250) {
                 channel.send(&[])?;
@@ -153,20 +156,25 @@ impl Shared {
     // Media records carry mouse mode, audio status, PCM byte count, PCM and optional JPEG.
     fn stream(&self, channel: &Channel) -> io::Result<()> {
         let mut last = None;
+        let mut data = Vec::new();
+        let mut encoder = video::Encoder::default();
         while !self.stop.load(Relaxed) {
             let start = Instant::now();
             let serial = present::frame_serial();
-            let mut data = vec![
+            data.clear();
+            data.extend_from_slice(&[
                 self.mouse.load(Relaxed),
                 u8::from(self.audio.failed.load(Relaxed)),
-            ];
-            let pcm = self.audio.take();
-            data.extend_from_slice(&(pcm.len() as u16).to_be_bytes());
-            data.extend_from_slice(&pcm);
+                0,
+                0,
+            ]);
+            self.audio.append_to(&mut data);
+            let pcm_len = data.len().saturating_sub(4) as u16;
+            data[2..4].copy_from_slice(&pcm_len.to_be_bytes());
             if last != Some(serial) {
-                let jpeg = video::capture()?;
-                if !jpeg.is_empty() {
-                    data.extend_from_slice(&jpeg);
+                let start = data.len();
+                encoder.capture(&mut data)?;
+                if data.len() != start {
                     last = Some(serial);
                 }
             }
@@ -177,16 +185,17 @@ impl Shared {
     }
 
     fn read(&self, channel: &Channel, host: bool) -> io::Result<()> {
+        let mut data = Vec::new();
         while !self.stop.load(Relaxed) {
             if host {
-                let data = channel.receive(2048)?;
+                channel.receive_into(2048, &mut data)?;
                 if data.is_empty() {
                     continue;
                 }
                 let input = serde_json::from_slice(&data)?;
                 self.enqueue(input);
             } else {
-                let data = channel.receive(4 << 20)?;
+                channel.receive_into(4 << 20, &mut data)?;
                 let [mouse, failed, hi, lo, rest @ ..] = data.as_slice() else {
                     return Err(io::Error::other("Missing media header"));
                 };
@@ -209,10 +218,21 @@ impl Shared {
         Ok(())
     }
 
-    pub fn enqueue(&self, input: Controls) {
+    pub fn pop_input(&self) -> Option<Controls> {
+        self.controls.lock().unwrap().pop_front()
+    }
+
+    pub fn enqueue(&self, mut input: Controls) {
         let mut queue = self.controls.lock().unwrap();
         if queue.len() >= 16 {
-            queue.pop_front();
+            // Positions and buttons are snapshots but relative deltas must
+            // survive backpressure. Carry them into the next packet.
+            if let Some(old) = queue.pop_front() {
+                let next = queue.front_mut().unwrap_or(&mut input);
+                for (axis, delta) in next.motion.iter_mut().zip(old.motion) {
+                    *axis = axis.saturating_add(delta);
+                }
+            }
         }
         queue.push_back(input);
     }
@@ -233,16 +253,66 @@ fn loopback_media_and_input() {
     });
     host.audio.push(&[1, 2, 3, 4]);
     host.mouse.store(2, Relaxed);
+    // Drive the same egui -> client -> encrypted stream -> DirectInput path
+    // that the guest uses. Some desktops never send raw MouseMoved events.
+    let ctx = egui::Context::default();
+    let feed = |events, capture| {
+        let input = egui::RawInput {
+            events,
+            ..Default::default()
+        };
+        ctx.run_ui(input, |ui| input::feed(ui.ctx(), capture, capture, true))
+            .textures_delta
+            .clear();
+    };
+    use egui::{Event, pos2, vec2};
+    feed(vec![Event::PointerMoved(pos2(10., 20.))], true);
+    let _ = input::client_snapshot();
+    feed(
+        vec![
+            Event::PointerMoved(pos2(12., 19.)),
+            Event::PointerButton {
+                pos: pos2(12., 19.),
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+        true,
+    );
     let mut controls = Controls::current(Some(([0.5, 0.25], true)), true);
-    controls.keys = vec![28];
-    controls.motion = [2, -1, 0];
+    controls.keys.push(28);
     guest.enqueue(controls);
+    feed(
+        vec![
+            Event::PointerMoved(pos2(14., 24.)),
+            Event::MouseMoved(vec2(-7., 3.)),
+        ],
+        true,
+    );
+    guest.enqueue(Controls::current(None, true));
+    feed(vec![], false);
+    guest.enqueue(Controls::current(None, false));
+    // Short clicks must appear in at least one snapshot.
+    feed(
+        [true, false]
+            .map(|pressed| Event::PointerButton {
+                pos: pos2(14., 24.),
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            })
+            .into(),
+        true,
+    );
+    guest.enqueue(Controls::current(None, true));
+    guest.enqueue(Controls::current(None, true));
     thread::scope(|scope| {
         scope.spawn(|| host.run(addr, [9; 32], Some(listener)));
         scope.spawn(|| guest.run(addr, [9; 32], None));
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(3) {
-            if guest.frame.lock().unwrap().is_some() && !host.controls.lock().unwrap().is_empty() {
+            if guest.frame.lock().unwrap().is_some() && host.controls.lock().unwrap().len() == 5 {
                 break;
             }
             thread::sleep(Duration::from_millis(5));
@@ -253,11 +323,39 @@ fn loopback_media_and_input() {
     present::set_state(present::GameState::Idle);
     assert_eq!(*guest.peer.lock().unwrap(), Some(addr));
     let input = host.controls.lock().unwrap().pop_front().unwrap();
-    assert_eq!(input.keys, [28]);
+    assert_eq!(input.keys.as_slice(), [28]);
     assert_eq!(input.motion, [2, -1, 0]);
     assert_eq!(input.pointer, Some(([0.5, 0.25], true)));
+    input.apply();
+    let (motion, buttons) = input::take_mouse_state();
+    assert_eq!(motion, [2, -1, 0]);
+    assert!(buttons[0]);
+    host.pop_input().unwrap().apply();
+    assert_eq!(input::take_mouse_state().0, [-7, 3, 0]);
+    host.pop_input().unwrap().apply();
+    assert_eq!(input::take_mouse_state(), ([0; 3], [false; 8]));
+    host.pop_input().unwrap().apply();
+    host.pop_input().unwrap().apply();
+    // The host received both edges before the game polled.
+    assert!(input::take_mouse_state().1[1]);
+    assert!(!input::take_mouse_state().1[1]);
+    gamepad::set_remote(None);
+    // Saturating the queue should retain all relative displacement.
+    for _ in 0..20 {
+        let mut controls = Controls::current(None, true);
+        controls.motion = [2, 0, 0];
+        guest.enqueue(controls);
+    }
+    assert_eq!(
+        std::iter::from_fn(|| guest.pop_input())
+            .map(|c| c.motion[0])
+            .sum::<i32>(),
+        40
+    );
     assert_eq!(guest.mouse.load(Relaxed), 2);
-    assert_eq!(guest.audio.take(), [1, 2, 3, 4]);
+    let mut pcm = Vec::new();
+    guest.audio.append_to(&mut pcm);
+    assert_eq!(pcm, [1, 2, 3, 4]);
     assert_eq!(
         guest.frame.lock().unwrap().take().unwrap().resolution(),
         [64, 48]

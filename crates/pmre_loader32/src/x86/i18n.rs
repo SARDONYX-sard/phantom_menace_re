@@ -87,7 +87,7 @@ pub fn trf(english: &str, values: &[&dyn std::fmt::Display]) -> String {
 
 /// The `locales` folder beside the executable.
 pub fn locales_dir() -> Option<PathBuf> {
-    Some(std::env::current_exe().ok()?.parent()?.join("locales"))
+    Some(super::app_exe().ok()?.parent()?.join("locales"))
 }
 
 /// Windows' language, such as `ja-JP`.

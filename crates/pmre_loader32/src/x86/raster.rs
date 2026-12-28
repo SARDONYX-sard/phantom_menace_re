@@ -209,18 +209,25 @@ pub fn draw(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Opti
         perf::DRAW_THREAD.store(id, std::sync::atomic::Ordering::Relaxed);
     }
     let start = std::time::Instant::now();
-    draw_inner(state, prim, fvf, data, indices);
+    prepare(state, prim, fvf, data, indices, |p| draw_inner(state, p));
     perf::add(&perf::RASTER_NS, start);
     perf::DRAWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     perf::op('D');
 }
 
 /// Primitives of one draw call in screen space (near-clipped, not culled).
+#[derive(Default)]
 pub struct Prepared {
     pub triangles: Vec<[Vertex; 3]>,
     pub lines: Vec<[Vertex; 2]>,
     pub points: Vec<Vertex>,
     pub viewport: ViewportState,
+}
+
+#[derive(Default)]
+struct Scratch {
+    vertices: Vec<ClipVertex>,
+    out: Prepared,
 }
 
 /// Fetches, transforms, near-clips and projects the vertices of a draw.
@@ -230,12 +237,32 @@ pub fn prepare(
     fvf: u32,
     data: &[u8],
     indices: Option<&[u16]>,
-) -> Option<Prepared> {
+    consume: impl FnOnce(&Prepared),
+) {
+    // Reuse storage on each rendering thread. A nested draw gets its own
+    // scratch space so it cannot invalidate the outer draw's references.
+    thread_local! { static BUFFERS: std::cell::RefCell<Scratch> = Default::default(); }
+    BUFFERS.with(|slot| {
+        let mut scratch = slot.take();
+        prepare_into(&mut scratch, state, prim, fvf, data, indices, consume);
+        slot.replace(scratch);
+    });
+}
+
+fn prepare_into(
+    scratch: &mut Scratch,
+    state: &DeviceState,
+    prim: u32,
+    fvf: u32,
+    data: &[u8],
+    indices: Option<&[u16]>,
+    consume: impl FnOnce(&Prepared),
+) {
     let layout = Layout::new(fvf);
     if layout.stride == 0 {
-        return None;
+        return;
     }
-    let target = state.target.clone();
+    let target = &state.target;
     let viewport = state.viewport.as_ref().map_or_else(
         || {
             let t = target.get().inner.lock();
@@ -278,34 +305,22 @@ pub fn prepare(
                 .map(|t| layout.tex[t].map_or([0.0; 2], |o| [read_f32(v, o), read_f32(v, o + 4)])),
         }
     };
-    let vertices: Vec<ClipVertex> = (0..count).map(fetch).collect();
-    let index = |i: usize| -> Option<ClipVertex> {
-        match indices {
-            Some(ix) => vertices.get(usize::from(*ix.get(i)?)).copied(),
-            None => vertices.get(i).copied(),
-        }
+
+    let Scratch { vertices, out } = scratch;
+    vertices.clear();
+    vertices.extend((0..count).map(fetch));
+    let index = |i: usize| {
+        let j = match indices {
+            Some(ix) => usize::from(*ix.get(i)?),
+            None => i,
+        };
+        vertices.get(j)
     };
     let n = indices.map_or(count, <[u16]>::len);
-
-    let mut triangles: Vec<[ClipVertex; 3]> = Vec::new();
-    let mut lines: Vec<[ClipVertex; 2]> = Vec::new();
-    let mut points: Vec<ClipVertex> = Vec::new();
-    match prim {
-        1 => points.extend((0..n).filter_map(index)),
-        2 => lines.extend((0..n / 2).filter_map(|i| Some([index(2 * i)?, index(2 * i + 1)?]))),
-        3 => lines.extend((1..n).filter_map(|i| Some([index(i - 1)?, index(i)?]))),
-        4 => triangles.extend(
-            (0..n / 3).filter_map(|i| Some([index(3 * i)?, index(3 * i + 1)?, index(3 * i + 2)?])),
-        ),
-        5 => triangles.extend((2..n).filter_map(|i| {
-            let (a, b, c) = (index(i - 2)?, index(i - 1)?, index(i)?);
-            // Every other strip triangle is wound the other way.
-            Some(if i % 2 == 0 { [a, b, c] } else { [b, a, c] })
-        })),
-        6 => triangles.extend((2..n).filter_map(|i| Some([index(0)?, index(i - 1)?, index(i)?]))),
-        other => trace!("raster: primitive type {other} not supported"),
-    }
-
+    out.triangles.clear();
+    out.lines.clear();
+    out.points.clear();
+    out.viewport = viewport;
     let project = |v: &ClipVertex| -> Vertex {
         if layout.rhw {
             return Vertex {
@@ -332,18 +347,24 @@ pub fn prepare(
         }
     };
 
-    let mut out = Prepared {
-        triangles: Vec::with_capacity(triangles.len()),
-        lines: Vec::new(),
-        points: Vec::new(),
-        viewport,
-    };
-    for tri in &triangles {
-        if layout.rhw {
-            out.triangles.push(tri.map(|v| project(&v)));
-            continue;
+    let visible = |v: &ClipVertex| layout.rhw || v.pos[2] >= 0.;
+    let mut line = |a, b| {
+        if let (Some(a), Some(b)) = (index(a), index(b))
+            && visible(a)
+            && visible(b)
+        {
+            out.lines.push([project(a), project(b)]);
         }
-        let polygon = clip_near(tri);
+    };
+    let mut triangle = |a, b, c| {
+        let (Some(a), Some(b), Some(c)) = (index(a), index(b), index(c)) else {
+            return;
+        };
+        if layout.rhw || [a, b, c].into_iter().all(inside_near) {
+            out.triangles.push([project(a), project(b), project(c)]);
+            return;
+        }
+        let polygon = clip_near([a, b, c]);
         for i in 2..polygon.len() {
             out.triangles.push([
                 project(&polygon[0]),
@@ -351,54 +372,67 @@ pub fn prepare(
                 project(&polygon[i]),
             ]);
         }
-    }
-    for line in &lines {
-        if !layout.rhw && line.iter().any(|v| v.pos[2] < 0.0) {
-            continue;
+    };
+    match prim {
+        1 => out
+            .points
+            .extend((0..n).filter_map(index).filter(|v| visible(v)).map(project)),
+        2 => {
+            for i in 0..n / 2 {
+                line(i * 2, i * 2 + 1);
+            }
         }
-        out.lines.push(line.map(|v| project(&v)));
-    }
-    for point in &points {
-        if !layout.rhw && point.pos[2] < 0.0 {
-            continue;
+        3 => {
+            for i in 1..n {
+                line(i - 1, i);
+            }
         }
-        out.points.push(project(point));
+        4 => {
+            for i in 0..n / 3 {
+                triangle(i * 3, i * 3 + 1, i * 3 + 2);
+            }
+        }
+        5 => {
+            for i in 2..n {
+                if i % 2 == 0 {
+                    triangle(i - 2, i - 1, i)
+                } else {
+                    triangle(i - 1, i - 2, i)
+                }
+            }
+        }
+        6 => {
+            for i in 2..n {
+                triangle(0, i - 1, i);
+            }
+        }
+        other => trace!("raster: primitive type {other} not supported"),
     }
-    Some(out)
+    consume(out);
 }
 
-fn draw_inner(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Option<&[u16]>) {
-    let Some(prepared) = prepare(state, prim, fvf, data, indices) else {
-        return;
-    };
-    let target = state.target.clone();
+fn draw_inner(state: &DeviceState, prepared: &Prepared) {
+    let target = &state.target;
     let pipeline = Pipeline {
         rs: &state.render_states,
         stages: &state.stage_states,
         viewport: prepared.viewport,
     };
     // Textures for the first two stages, locked for reading.
-    let textures: Vec<Option<ComRef<Surface>>> = (0..2)
-        .map(|s| {
-            state.textures[s].clone().or_else(|| {
-                (s == 0 && state.render_states[RS_TEXTUREHANDLE] != 0)
-                    .then(|| super::d3d::texture_by_handle(state.render_states[RS_TEXTUREHANDLE]))
-                    .flatten()
-            })
-        })
-        .collect();
-    let texture_guards: Vec<_> = textures
-        .iter()
-        .map(|t| {
-            t.as_ref()
-                .filter(|t| t.as_ptr() != target.as_ptr())
-                .map(|t| t.get().inner.lock())
-        })
-        .collect();
-    let views: Vec<Option<TexView<'_>>> = texture_guards
-        .iter()
-        .map(|g| g.as_deref().map(TexView::new))
-        .collect();
+    let handle = state.render_states[RS_TEXTUREHANDLE];
+    let fallback = (state.textures[0].is_none() && handle != 0)
+        .then(|| super::d3d::texture_by_handle(handle))
+        .flatten();
+    let [first, second] = [
+        state.textures[0].as_ref().or(fallback.as_ref()),
+        state.textures[1].as_ref(),
+    ]
+    .map(|t| t.filter(|t| t.as_ptr() != target.as_ptr()));
+    let same = matches!((first,second),(Some(a),Some(b)) if a.as_ptr()==b.as_ptr());
+    let tex0 = first.map(|t| t.get().inner.lock());
+    let tex1 = second.filter(|_| !same).map(|t| t.get().inner.lock());
+    let view0 = tex0.as_deref().map(TexView::new);
+    let view1 = tex1.as_deref().map(TexView::new);
 
     let zbuffer = target
         .get()
@@ -439,8 +473,8 @@ fn draw_inner(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Op
         target: &mut target_state,
         zbuf: z_state.as_deref_mut(),
         textures: [
-            views.first().and_then(|v| v.as_ref()),
-            views.get(1).and_then(|v| v.as_ref()),
+            view0.as_ref(),
+            if same { view0.as_ref() } else { view1.as_ref() },
         ],
     };
 
@@ -457,20 +491,38 @@ fn draw_inner(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Op
     }
 }
 
-/// Clips a clip-space triangle against the near plane `z >= 0`.
-fn clip_near(tri: &[ClipVertex; 3]) -> Vec<ClipVertex> {
-    let inside = |v: &ClipVertex| v.pos[2] >= 0.0 && v.pos[3] > 1e-6;
-    if tri.iter().all(inside) {
-        return tri.to_vec();
+fn inside_near(v: &ClipVertex) -> bool {
+    v.pos[2] >= 0. && v.pos[3] > 1e-6
+}
+
+#[test]
+fn near_plane_clips_to_at_most_four_vertices() {
+    for (depths, expected) in [
+        ([-1., -1., -1.], 0),
+        ([1., -1., -1.], 3),
+        ([1., 1., -1.], 4),
+        ([1., 1., 1.], 3),
+    ] {
+        let vertices = depths.map(|z| ClipVertex {
+            pos: [0., 0., z, 1.],
+            ..Default::default()
+        });
+        let polygon = clip_near(vertices.each_ref());
+        assert_eq!(polygon.len(), expected);
+        assert!(polygon.iter().all(inside_near));
     }
-    let mut out = Vec::with_capacity(4);
+}
+
+/// A single clipping plane can turn one triangle into at most a quad.
+fn clip_near(tri: [&ClipVertex; 3]) -> arrayvec::ArrayVec<ClipVertex, 4> {
+    let mut out = arrayvec::ArrayVec::new();
     for i in 0..3 {
         let a = tri[i];
         let b = tri[(i + 1) % 3];
-        if inside(&a) {
-            out.push(a);
+        if inside_near(a) {
+            out.push(*a);
         }
-        if inside(&a) != inside(&b) {
+        if inside_near(a) != inside_near(b) {
             let t = a.pos[2] / (a.pos[2] - b.pos[2]);
             out.push(ClipVertex {
                 pos: lerp4(a.pos, b.pos, t),

@@ -12,6 +12,8 @@ const TIMEOUT: Duration = Duration::from_secs(3);
 pub(super) struct Channel {
     pub socket: TcpStream,
     state: Mutex<snow::TransportState>,
+    tx: Mutex<Vec<u8>>,
+    rx: Mutex<Vec<u8>>,
 }
 
 fn write(mut socket: &TcpStream, bytes: &[u8]) -> io::Result<()> {
@@ -65,12 +67,17 @@ impl Channel {
             }
         }
         let state = Mutex::new(handshake.into_transport_mode().map_err(io::Error::other)?);
-        Ok(Self { socket, state })
+        Ok(Self {
+            socket,
+            state,
+            tx: Mutex::new(vec![0; MAX_PACKET]),
+            rx: Mutex::new(vec![0; MAX_PACKET]),
+        })
     }
 
     pub fn send(&self, data: &[u8]) -> io::Result<()> {
         let len = (data.len() as u32).to_be_bytes();
-        let mut packet = vec![0; MAX_PACKET];
+        let mut packet = self.tx.lock().unwrap();
         for chunk in std::iter::once(len.as_slice()).chain(data.chunks(CHUNK)) {
             let n = self
                 .state
@@ -83,8 +90,15 @@ impl Channel {
         Ok(())
     }
 
+    #[cfg(test)]
     pub fn receive(&self, limit: usize) -> io::Result<Vec<u8>> {
-        let mut packet = vec![0; MAX_PACKET];
+        let mut data = Vec::new();
+        self.receive_into(limit, &mut data)?;
+        Ok(data)
+    }
+
+    pub fn receive_into(&self, limit: usize, data: &mut Vec<u8>) -> io::Result<()> {
+        let mut packet = self.rx.lock().unwrap();
         let mut decrypt = |out: &mut [u8]| -> io::Result<()> {
             let bytes = read(&self.socket, &mut packet)?;
             if bytes.len() != out.len().saturating_add(16) {
@@ -103,11 +117,11 @@ impl Channel {
         if len > limit {
             return Err(io::Error::other("Oversized message"));
         }
-        let mut data = vec![0; len];
+        data.resize(len, 0);
         for chunk in data.chunks_mut(CHUNK) {
             decrypt(chunk)?;
         }
-        Ok(data)
+        Ok(())
     }
 }
 

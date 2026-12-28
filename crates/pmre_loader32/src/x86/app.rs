@@ -793,6 +793,11 @@ impl eframe::App for LoaderApp {
         let ctx = ui.ctx().clone();
         let state = present::state();
         let was_guest = self.remote.guest();
+        #[cfg(feature = "remote-smoke")]
+        if self.scripted && super::window::QUIET_DIALOGS.load(std::sync::atomic::Ordering::Relaxed)
+        {
+            self.remote.smoke_test();
+        }
         self.remote.poll(&ctx, &state);
         if self.remote.open {
             self.remote.window(&ctx, &state);
@@ -818,8 +823,8 @@ impl eframe::App for LoaderApp {
         let controlled = self.remote.controlled();
         let focused = ctx.input(|i| i.focused) && !self.remote.open && !controlled;
         self.update_mouse_capture(&ctx, focused);
-        if !self.scripted && !controlled {
-            super::input::feed(&ctx, focused, self.mouse_captured, guest);
+        if !self.scripted && !controlled && !guest {
+            super::input::feed(&ctx, focused, self.mouse_captured, false);
         }
         super::gamepad::set_active(focused && !self.scripted && !guest);
         self.window_screenshots(&ctx);
@@ -831,7 +836,6 @@ impl eframe::App for LoaderApp {
             self.fps_window = (std::time::Instant::now(), serial);
         }
 
-        let before = self.settings.clone();
         egui::Panel::top("status").show(ui, |ui| {
             ui.horizontal(|ui| {
                 if guest {
@@ -846,6 +850,10 @@ impl eframe::App for LoaderApp {
                     });
                     if self.mouse_captured {
                         ui.label(tr("Mouse captured: Ctrl+Alt to release"));
+                    } else if self.remote.mouse_mode() == 1 {
+                        ui.label(tr(
+                            "Click the game to give it the mouse; Ctrl+Alt gives it back.",
+                        ));
                     }
                     return;
                 }
@@ -895,16 +903,24 @@ impl eframe::App for LoaderApp {
         self.confirm_window(&ctx);
         super::gpu::set_scale(self.settings.render_scale);
         // The running game switches its text size on the fly.
-        let font = self.settings.font();
-        if font != self.text_asked && super::fonts::started() {
-            self.text_asked = font.clone();
-            super::fonts::request(font);
+        if (self.settings.text_height != self.text_asked.height
+            || self.settings.font_face != self.text_asked.face)
+            && super::fonts::started()
+        {
+            self.text_asked = self.settings.font();
+            super::fonts::request(self.text_asked.clone());
         }
         super::tweaks::set_fps60(self.settings.fps60);
-        if self.settings.language != before.language {
+        if self.settings.language != self.saved.language {
             i18n::set_language(&self.settings.language);
+            if self.scripted {
+                self.saved.language.clone_from(&self.settings.language);
+            }
         }
-        if self.settings != before && !self.scripted {
+        if !self.scripted
+            && (self.settings.volume != self.saved.volume
+                || self.settings.muted != self.saved.muted)
+        {
             dsound::set_master(self.settings.volume, self.settings.muted);
         }
 
@@ -947,7 +963,13 @@ impl eframe::App for LoaderApp {
                         match uses_mouse {
                             // In play a click gives the game the mouse.
                             Some(true) => {
-                                if playing && response.clicked() {
+                                if playing
+                                    && focused
+                                    && (response.clicked()
+                                        || (guest
+                                            && response.hovered()
+                                            && ctx.input(|i| i.pointer.primary_pressed())))
+                                {
                                     self.set_mouse_captured(&ctx, true);
                                 }
                             }
@@ -986,6 +1008,11 @@ impl eframe::App for LoaderApp {
                 }
             });
 
+        // Capture may have started on this very press. Sample the client
+        // after the image handled it so the first button-down isn't lost.
+        if guest && !self.scripted {
+            super::input::feed(&ctx, focused, self.mouse_captured, true);
+        }
         self.remote.send_input(focused);
 
         // Whatever changed this frame (the settings window, the start

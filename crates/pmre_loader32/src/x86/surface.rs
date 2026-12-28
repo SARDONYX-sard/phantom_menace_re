@@ -414,10 +414,11 @@ impl SurfaceState {
     }
 
     /// Converts the pixels to RGBA8.
-    pub fn to_rgba(&self) -> Vec<u8> {
+    pub fn write_rgba(&self, out: &mut Vec<u8>) {
         let w = self.width as usize;
         let h = self.height as usize;
-        let mut out = Vec::with_capacity(w.saturating_mul(h).saturating_mul(4));
+        out.clear();
+        out.reserve(w.saturating_mul(h).saturating_mul(4));
         let pitch = self.pitch as usize;
         let f = self.format;
         if f.flags & DDPF_PALETTEINDEXED8 != 0 {
@@ -432,7 +433,7 @@ impl SurfaceState {
                     out.extend_from_slice(&[e as u8, (e >> 8) as u8, (e >> 16) as u8, 255]);
                 }
             }
-            return out;
+            return;
         }
         let channels = [Channel::new(f.r), Channel::new(f.g), Channel::new(f.b)];
         let bytes = f.bytes();
@@ -460,7 +461,7 @@ impl SurfaceState {
                     out.extend_from_slice(&table[usize::from(u16::from_le_bytes(*px))]);
                 }
             }
-            return out;
+            return;
         }
         for row in self.pixels.chunks(pitch).take(h) {
             for px in row.chunks_exact(bytes).take(w) {
@@ -473,7 +474,6 @@ impl SurfaceState {
                 ]);
             }
         }
-        out
     }
 }
 
@@ -523,13 +523,13 @@ fn write_px(px: &mut [u8], v: u32) {
 /// Publishes the primary surface to the window.
 pub fn present_state(state: &SurfaceState) {
     let start = std::time::Instant::now();
-    let rgba = state.to_rgba();
+    let mut frame = present::next_frame();
+    let data = std::sync::Arc::get_mut(&mut frame).expect("private back buffer");
+    state.write_rgba(&mut data.rgba);
+    data.width = state.width as usize;
+    data.height = state.height as usize;
     present::perf::add(&present::perf::PRESENT_NS, start);
-    present::publish(present::Frame {
-        width: state.width as usize,
-        height: state.height as usize,
-        rgba,
-    });
+    present::publish(frame);
 }
 
 /// Clips `dst` (and `src` by the same amounts) to the surfaces' bounds.

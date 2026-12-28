@@ -30,6 +30,8 @@ struct State {
     client: bool,
     keys: [bool; 256],
     buttons: [bool; 8],
+    /// A complete click may fit between two remote snapshots.
+    pressed: [bool; 8],
     /// Motion not yet reported by `GetDeviceState`.
     motion: [i32; 3],
     keyboard: VecDeque<Event>,
@@ -44,6 +46,7 @@ const fn empty_state(client: bool) -> State {
         client,
         keys: [false; 256],
         buttons: [false; 8],
+        pressed: [false; 8],
         motion: [0; 3],
         keyboard: VecDeque::new(),
         mouse: VecDeque::new(),
@@ -55,12 +58,16 @@ const fn empty_state(client: bool) -> State {
 static STATE: Mutex<State> = Mutex::new(empty_state(false));
 static CLIENT: Mutex<State> = Mutex::new(empty_state(true));
 
-pub fn client_snapshot() -> (Vec<u8>, [i32; 3], [bool; 8]) {
+pub type HeldKeys = arrayvec::ArrayVec<u8, 256>;
+
+pub fn client_snapshot() -> (HeldKeys, [i32; 3], [bool; 8]) {
     let mut state = CLIENT.lock().unwrap();
     let keys = (0..=255u8)
         .filter(|&dik| state.keys[usize::from(dik)])
         .collect();
-    (keys, std::mem::take(&mut state.motion), state.buttons)
+    let pressed = std::mem::take(&mut state.pressed);
+    let buttons = std::array::from_fn(|i| state.buttons[i] || pressed[i]);
+    (keys, std::mem::take(&mut state.motion), buttons)
 }
 
 pub fn menu_key(dik: u8, down: bool, client: bool) {
@@ -126,6 +133,9 @@ impl State {
         };
         if *slot != pressed {
             *slot = pressed;
+            if self.client && pressed {
+                self.pressed[index] = true;
+            }
             self.push(
                 Device::Mouse,
                 DIMOFS_BUTTON0.saturating_add(index as u32),
@@ -190,6 +200,11 @@ pub fn remote(keys: &[u8], buttons: [bool; 8], motion: [i32; 3]) {
         state.key(dik, held[usize::from(dik)]);
     }
     for (index, down) in buttons.into_iter().enumerate() {
+        // The host can drain a press and release before DirectInput polls.
+        // Keep the rising edge for the next state read as well as the queue.
+        if down && !state.buttons[index] {
+            state.pressed[index] = true;
+        }
         state.mouse_button(index, down);
     }
     let [x, y, z] = motion.map(|v| v.clamp(-32767, 32767));
@@ -205,22 +220,40 @@ pub fn keyboard_state() -> [u8; 256] {
 pub fn take_mouse_state() -> ([i32; 3], [bool; 8]) {
     let mut state = lock();
     let motion = std::mem::take(&mut state.motion);
-    (motion, state.buttons)
+    let pressed = std::mem::take(&mut state.pressed);
+    (
+        motion,
+        std::array::from_fn(|i| state.buttons[i] || pressed[i]),
+    )
+}
+
+pub fn disconnect_remote() {
+    remote(&[], [false; 8], [0; 3]);
+    let mut state = lock();
+    state.pressed = [false; 8];
+    state.motion = [0; 3];
 }
 
 /// Removes (or with `peek`, copies) up to `max` buffered events.
-pub fn take_events(device: Device, max: usize, peek: bool) -> Vec<Event> {
+pub fn read_events(
+    device: Device,
+    max: usize,
+    peek: bool,
+    mut emit: impl FnMut(usize, &Event),
+) -> usize {
     let mut state = lock();
     let queue = match device {
         Device::Keyboard => &mut state.keyboard,
         Device::Mouse => &mut state.mouse,
     };
     let n = max.min(queue.len());
-    if peek {
-        queue.iter().take(n).copied().collect()
-    } else {
-        queue.drain(..n).collect()
+    for (index, event) in queue.iter().take(n).enumerate() {
+        emit(index, event);
     }
+    if !peek {
+        queue.drain(..n);
+    }
+    n
 }
 
 /// Number of buffered events.
@@ -248,6 +281,10 @@ pub fn feed(ctx: &egui::Context, capture: bool, mouse: bool, client: bool) {
         lock()
     };
     if !mouse || !capture {
+        if client {
+            state.motion = [0; 3];
+            state.pressed = [false; 8];
+        }
         for index in 0..8 {
             state.mouse_button(index, false);
         }
@@ -268,6 +305,16 @@ pub fn feed(ctx: &egui::Context, capture: bool, mouse: bool, client: bool) {
             state.key(dik, held);
         }
         state.modifiers = i.modifiers;
+        // Some remote desktops and pointing devices only send cursor
+        // positions. Prefer raw motion and never add the two sources.
+        if mouse {
+            let delta = i
+                .pointer
+                .motion()
+                .filter(|v| *v != egui::Vec2::ZERO)
+                .unwrap_or_else(|| i.pointer.delta());
+            state.mouse_motion(delta.x.round() as i32, delta.y.round() as i32, 0);
+        }
         for event in &i.events {
             match event {
                 egui::Event::Key {
@@ -281,13 +328,7 @@ pub fn feed(ctx: &egui::Context, capture: bool, mouse: bool, client: bool) {
                         state.key(dik, *pressed);
                     }
                 }
-                egui::Event::MouseMoved(_)
-                | egui::Event::MouseWheel { .. }
-                | egui::Event::PointerButton { .. }
-                    if !mouse => {}
-                egui::Event::MouseMoved(delta) => {
-                    state.mouse_motion(delta.x.round() as i32, delta.y.round() as i32, 0);
-                }
+                egui::Event::MouseWheel { .. } | egui::Event::PointerButton { .. } if !mouse => {}
                 egui::Event::MouseWheel { delta, .. } => {
                     state.mouse_motion(0, 0, (delta.y * 120.0).round() as i32);
                 }

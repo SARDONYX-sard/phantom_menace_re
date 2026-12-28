@@ -1,13 +1,13 @@
 //! Hand-off between the game thread and the eframe window: the latest frame
 //! and the game's state. The DirectDraw HLE publishes frames here.
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 
 /// One presented frame, RGBA8.
-#[derive(Clone)]
+#[derive(Default)]
 pub struct Frame {
     pub width: usize,
     pub height: usize,
@@ -37,7 +37,8 @@ pub struct GpuFrame {
 }
 
 struct Shared {
-    frame: Option<Frame>,
+    frame: Option<Arc<Frame>>,
+    spare: Option<Arc<Frame>>,
     gpu_frame: Option<GpuFrame>,
     /// The latest frame came from the GPU renderer.
     gpu_latest: bool,
@@ -47,6 +48,7 @@ struct Shared {
 
 static SHARED: Mutex<Shared> = Mutex::new(Shared {
     frame: None,
+    spare: None,
     gpu_frame: None,
     gpu_latest: false,
     state: GameState::Idle,
@@ -131,6 +133,8 @@ pub mod perf {
             return;
         }
         let frames = serial.saturating_sub(first).max(1);
+        #[cfg(feature = "heap-profile")]
+        super::super::heap::report(frames);
         let per = |c: &AtomicU64| {
             c.swap(0, Ordering::Relaxed)
                 .checked_div(frames)
@@ -159,12 +163,21 @@ pub mod perf {
     }
 }
 
+/// A private back buffer. Readers may still hold the previous frame.
+pub fn next_frame() -> Arc<Frame> {
+    lock()
+        .spare
+        .take()
+        .filter(|f| Arc::strong_count(f) == 1)
+        .unwrap_or_default()
+}
+
 /// Publishes a frame (game thread).
-pub fn publish(frame: Frame) {
+pub fn publish(frame: impl Into<Arc<Frame>>) {
     let serial = FRAME_SERIAL.load(Ordering::Relaxed);
     perf::frame(serial);
     let mut shared = lock();
-    shared.frame = Some(frame);
+    shared.spare = shared.frame.replace(frame.into());
     shared.gpu_latest = false;
     FRAME_SERIAL.fetch_add(1, Ordering::Release);
     request_repaint(&shared);
@@ -234,7 +247,7 @@ pub fn frame_serial() -> u64 {
 }
 
 /// The latest frame, if one was published.
-pub fn latest_frame() -> Option<Frame> {
+pub fn latest_frame() -> Option<Arc<Frame>> {
     lock().frame.clone()
 }
 

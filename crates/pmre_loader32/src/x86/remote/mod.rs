@@ -4,6 +4,8 @@ mod audio;
 mod channel;
 mod probe;
 mod session;
+#[cfg(feature = "remote-smoke")]
+pub(crate) mod smoke;
 mod video;
 
 use std::io;
@@ -141,6 +143,16 @@ impl Remote {
             parse_key(&self.key)?
         };
         let listener = host.then(|| TcpListener::bind(address)).transpose()?;
+        self.connect(address, key, listener)
+    }
+
+    fn connect(
+        &mut self,
+        address: SocketAddr,
+        key: [u8; 32],
+        listener: Option<TcpListener>,
+    ) -> io::Result<()> {
+        let host = listener.is_some();
         let shared = Arc::new(Shared::default());
         let worker = {
             let shared = shared.clone();
@@ -167,7 +179,7 @@ impl Remote {
         if let Some(mut s) = self.session.take() {
             s.pointer_button(false);
             s.shared.stop();
-            input::remote(&[], [false; 8], [0; 3]);
+            input::disconnect_remote();
             gamepad::set_remote(None);
             if s.host || s.connected {
                 self.key.clear();
@@ -199,8 +211,8 @@ impl Remote {
         if s.host && s.connected {
             // DirectInput during play, absolute window messages in menus,
             // key shortcuts in cutscenes.
-            let relative = tweaks::game_uses_mouse().unwrap_or(true);
-            let origin = (!relative).then(tweaks::menu_pointer_origin).flatten();
+            let origin = tweaks::menu_pointer_origin();
+            let relative = origin.is_none() && tweaks::game_uses_mouse().unwrap_or(true);
             s.shared.mouse.store(
                 if relative {
                     1
@@ -211,8 +223,11 @@ impl Remote {
                 },
                 Relaxed,
             );
-            let queue = std::mem::take(&mut *s.shared.controls.lock().unwrap());
-            for controls in queue {
+            // Keep the queue allocation, but bound work per UI update.
+            for _ in 0..16 {
+                let Some(controls) = s.shared.pop_input() else {
+                    break;
+                };
                 if let (Some(origin), Some((pos, down))) = (origin, controls.pointer) {
                     let axis = |value: f32, start: i32, size: i32| {
                         let extent = start.saturating_mul(2).saturating_add(size);

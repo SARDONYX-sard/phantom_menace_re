@@ -1,0 +1,367 @@
+//! Compatibility side of the native campaign driver. All callbacks run on
+//! the original game thread. The wire format contains no addresses or code.
+
+use super::{log::log, modules::Module};
+use crate::engine::{Op, READY};
+use std::io::{self, Read, Write};
+
+pub fn enabled() -> bool {
+    std::env::var_os("PMRE_ENGINE_PIPE").is_some_and(|v| v == "1")
+}
+
+pub fn verify(bytes: &[u8]) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    if Sha256::digest(bytes).as_slice()
+        != [
+            0x7d, 0x60, 0xaa, 0x79, 0xe7, 0xd8, 0x48, 0x39, 0xb8, 0xf1, 0xec, 0x9c, 0x36, 0x84,
+            0x37, 0xc2, 0x72, 0xeb, 0x3d, 0xdd, 0x9a, 0xe6, 0x66, 0xdb, 0x1b, 0x86, 0xd1, 0x64,
+            0xca, 0xda, 0x50, 0x89,
+        ]
+    {
+        return Err("x64 engine requires the supported Japanese WMAIN.EXE".into());
+    }
+    Ok(())
+}
+
+static BASE: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+
+fn va(preferred: u32) -> u32 {
+    BASE.get()
+        .unwrap()
+        .wrapping_add(preferred.wrapping_sub(super::WMAIN_BASE))
+}
+
+pub fn install(exe: &Module) -> Result<(), String> {
+    if exe.size != super::WMAIN_SIZE || exe.entry.wrapping_sub(exe.base) != 0x9cfd0 {
+        return Err("x64 engine: unexpected image layout".into());
+    }
+    BASE.set(exe.base).map_err(|_| "game already linked")?;
+    // WinMain calls the no-argument game driver after creating the window.
+    // SAFETY: the image was verified before mapping. Its code is writable
+    // for compatibility fixes and the entry point has not run yet.
+    unsafe {
+        let call = std::slice::from_raw_parts_mut(va(0x498ff2) as *mut u8, 5);
+        if call != [0xe8, 0x69, 0x56, 0xfa, 0xff] {
+            return Err("unexpected WinMain driver call".into());
+        }
+        let target = driver as *const () as u32;
+        call[1..].copy_from_slice(&target.wrapping_sub(va(0x498ff7)).to_le_bytes());
+        windows_sys::Win32::System::Diagnostics::Debug::FlushInstructionCache(
+            windows_sys::Win32::System::Threading::GetCurrentProcess(),
+            call.as_ptr().cast(),
+            call.len(),
+        );
+    }
+    log!("x64 engine: linked game driver");
+    Ok(())
+}
+
+extern "C" fn driver() -> u32 {
+    if let Err(e) = serve() {
+        log!("x64 engine: {e}");
+        super::present::set_state(super::present::GameState::Failed(e.to_string()));
+    }
+    0
+}
+
+fn serve() -> io::Result<()> {
+    let mut input = io::stdin().lock();
+    let mut output = io::stdout().lock();
+    output.write_all(READY)?;
+    output.flush()?;
+    let mut frames = 0u64;
+    loop {
+        let mut byte = [0; 5];
+        input.read_exact(&mut byte)?;
+        let op = Op::decode(byte[0]).ok_or_else(|| io::Error::other("unknown engine operation"))?;
+        if op == Op::Present {
+            frames = frames.saturating_add(1);
+            if frames == 1 || frames.is_multiple_of(300) {
+                log!("x64 engine: frame {frames}");
+            }
+        } else if (op as u8) < Op::BeginFrame as u8 && !matches!(op, Op::Playing | Op::Faded) {
+            log!("x64 engine: {op:?}");
+        }
+        let [_, a, b, c, d] = byte;
+        let value = perform(op, u32::from_le_bytes([a, b, c, d]));
+        output.write_all(&value.to_le_bytes())?;
+        output.flush()?;
+        if op == Op::Done {
+            return Ok(());
+        }
+    }
+}
+
+// The signatures below are the Japanese build's cdecl calls. Every argument
+// occupies one word, including pointers and the bit patterns of floats.
+// Never pass a wire value as a function pointer or memory address.
+macro_rules! invoke {
+    ($address:literal $(, $arg:expr)* $(,)?) => {{
+        // SAFETY: only fixed entry points in the verified module, called on
+        // the game thread with their original argument lists.
+        let f: extern "C" fn($(invoke!(@word $arg)),*) -> u32 =
+            unsafe { std::mem::transmute(va($address) as usize) };
+        f($($arg),*)
+    }};
+    (@word $arg:expr) => { u32 };
+}
+
+fn get(address: u32) -> u32 {
+    // SAFETY: these fields are aligned words in the verified game image.
+    unsafe { std::ptr::read_volatile(va(address) as *const u32) }
+}
+
+fn set(address: u32, value: u32) {
+    // SAFETY: only fixed game-owned globals are written by the game thread.
+    unsafe { std::ptr::write_volatile(va(address) as *mut u32, value) }
+}
+
+const LEVEL: u32 = 0x883b2c;
+const STATE: u32 = 0x883b28;
+const MENU: u32 = 0x6cf698;
+const PAUSED: u32 = 0x883b04;
+const DT: u32 = 0x86aed4;
+
+fn movie(path: u32, skippable: u32) {
+    let mut buffer = [0u8; 132];
+    let out = buffer.as_mut_ptr() as u32;
+    invoke!(0x43fa4b, out, path);
+    invoke!(0x46c22a, out, 1, skippable);
+}
+
+fn level_field(field: u32) -> Option<u32> {
+    let level = get(LEVEL);
+    (level < 11).then(|| get(field.wrapping_add(level.wrapping_mul(12))))
+}
+
+const TIMER_INDEX: u32 = 0x86ba58;
+const TIMER_COUNT: u32 = 0x86aee0;
+const TIMER_CONTEXT: u32 = 0x86aee4;
+
+fn timer_slot(index: u32) -> Option<u32> {
+    (index < 64).then(|| 0x86af00u32.wrapping_add(index.wrapping_mul(44)))
+}
+
+fn next_timer(mut index: u32) -> u32 {
+    while let Some(slot) = timer_slot(index) {
+        if get(slot.wrapping_add(20)) != 0 {
+            break;
+        }
+        index = index.wrapping_add(1);
+    }
+    set(TIMER_INDEX, index);
+    index
+}
+
+fn timer_op(op: Op, arg: u32) -> u32 {
+    let index = get(TIMER_INDEX);
+    let Some(slot) = timer_slot(index) else {
+        return 64;
+    };
+    let callback = get(slot.wrapping_add(20));
+    if callback == 0 {
+        return next_timer(index.wrapping_add(1));
+    }
+    let delay = slot.wrapping_add(36);
+    match op {
+        Op::TimerDelay => return get(delay),
+        Op::FireTimer => {
+            set(delay, arg);
+            set(TIMER_CONTEXT, va(slot));
+            let dest = get(slot.wrapping_add(28));
+            // SAFETY: the game's active timer owns its optional context
+            // destination and no-argument cdecl callback. Both are already
+            // relocated and neither pointer comes from the pipe.
+            unsafe {
+                if dest != 0 {
+                    std::ptr::write_unaligned(dest as *mut u32, get(slot.wrapping_add(32)));
+                }
+                let fire: extern "C" fn() -> u32 = std::mem::transmute(callback as usize);
+                return fire();
+            }
+        }
+        Op::SaveTimer => set(delay, arg),
+        Op::CancelTimer => {
+            set(TIMER_COUNT, get(TIMER_COUNT).wrapping_sub(1));
+            if get(slot.wrapping_add(28)) != 0 {
+                invoke!(0x495892, get(slot.wrapping_add(32)));
+            }
+            set(slot.wrapping_add(20), 0);
+        }
+        _ => unreachable!(),
+    }
+    next_timer(index.wrapping_add(1))
+}
+
+fn perform(op: Op, arg: u32) -> u32 {
+    use Op::*;
+    match op {
+        Initialize => return invoke!(0x43e693),
+        Interactive => return get(0x6cf6cc),
+        Shutdown => {
+            invoke!(0x43eb34);
+        }
+        Done => {}
+        Begin => {
+            set(0x883b08, 1);
+            set(STATE, 0);
+            set(LEVEL, get(0x6cf69c));
+            invoke!(0x49919e, va(0x43f712));
+            set(PAUSED, 0);
+            return get(0x6cf6d4);
+        }
+        Intro => {
+            movie(va(0x4b0990), 1);
+            movie(va(0x4b0980), 1);
+        }
+        Menu => {
+            set(0x883b00, 0);
+            set(LEVEL, get(0x6cf69c));
+            invoke!(0x46f293, 0, 23);
+            set(MENU, 1);
+            return invoke!(0x440425);
+        }
+        Custom => return get(0x6cf6c8),
+        LoadCustom => {
+            set(LEVEL, u32::MAX);
+            invoke!(0x43f819, va(0x883b34));
+        }
+        LoadLevel => {
+            let Some(path) = level_field(0x4b0380) else {
+                return 0;
+            };
+            if invoke!(0x4a7c30, va(0x5bd3ac), path) != 0 {
+                return invoke!(0x43f819, path);
+            }
+            return 1;
+        }
+        LevelError => {
+            invoke!(0x43f6f2, invoke!(0x43de0f, 311));
+        }
+        Movie => {
+            if let Some(path) = level_field(0x4b0388)
+                && invoke!(0x4a7c30, va(0x5bd3ac), path) != 0
+            {
+                movie(path, 1);
+            }
+        }
+        StartMusic => {
+            invoke!(0x46f293, 0, 5);
+            invoke!(
+                0x43dc05,
+                15,
+                0.5f32.to_bits(),
+                0.3f32.to_bits(),
+                get(LEVEL).wrapping_add(100),
+                0.5f32.to_bits(),
+                0
+            );
+        }
+        FadeIn => {
+            invoke!(0x439440, 1, 4f32.to_bits(), 0, 0, 0, 0);
+            set(MENU, 0);
+            set(STATE, 2);
+        }
+        Playing => return get(STATE),
+        FadeOut | FastFade => {
+            let duration = if op == FadeOut { 0.5f32 } else { 0.01 };
+            invoke!(0x439440, 2, duration.to_bits(), 1, 0, 0, 0);
+        }
+        Faded => return get(0x6c753c),
+        NextLevel => {
+            invoke!(0x46f293, 0, 6);
+            set(LEVEL, get(LEVEL).wrapping_add(1));
+        }
+        Back => {
+            invoke!(0x46f293, 0, 6);
+            invoke!(0x46bd0d, 640, 480);
+            set(MENU, 1);
+            invoke!(0x446f6d);
+        }
+        Resolve => return invoke!(0x43fc50, get(STATE).wrapping_sub(4)),
+        Retry => {
+            invoke!(0x46f293, 0, 6);
+            invoke!(0x46f293, 0, 7);
+            set(0x8756c0, get(0x8756c0).wrapping_add(1));
+            set(MENU, 1);
+        }
+        ExitLevel => {
+            invoke!(0x46f293, 0, 6);
+            set(MENU, 1);
+            set(0x883b00, 1);
+        }
+        CheckEnd => {
+            set(0x6cf69c, 0);
+            if get(0x883b00) != 0 {
+                return 1;
+            }
+            if get(LEVEL).cast_signed() >= 11 {
+                return 2;
+            }
+        }
+        Ending => {
+            invoke!(0x46bd0d, 640, 480);
+            movie(va(0x4b0970), 0);
+            invoke!(0x446f6d);
+            invoke!(0x446b60);
+        }
+        Leave => {
+            invoke!(0x46f293, 0, 4);
+        }
+        BeginFrame => {
+            invoke!(0x475a45);
+            invoke!(0x4181a9, get(0x8a28dc));
+            invoke!(0x401d30);
+            invoke!(0x46bfd8);
+            return get(PAUSED) | get(MENU);
+        }
+        Delta => return get(DT),
+        Target => return get(0x86ba54),
+        StartTick => {
+            set(0x86ba54, arg);
+            set(DT, (1.0f32 / 32.0).to_bits());
+            return get(0x86aee8);
+        }
+        Tick => {
+            invoke!(0x41f0e9, get(0x8a2820), arg);
+            return if get(TIMER_COUNT) == 0 {
+                64
+            } else {
+                next_timer(0)
+            };
+        }
+        TimerDelay | FireTimer | SaveTimer | CancelTimer => return timer_op(op, arg),
+        FinishTick => {
+            invoke!(0x46f379, 0, 14, get(DT));
+            set(0x4baf20, get(0x4baf20).wrapping_add(1));
+            return get(0x86aee8);
+        }
+        SetClock => set(0x86aee8, arg),
+        Blend => set(0x86aedc, arg),
+        RestoreDelta => set(DT, arg),
+        Events => {
+            invoke!(0x43f689);
+            return get(PAUSED);
+        }
+        Simulate => {
+            invoke!(0x46f379, 0, 13, get(DT));
+        }
+        Render => {
+            invoke!(0x402155);
+            invoke!(0x46f379, 0, 17, get(DT));
+            return u32::from(get(0x6cf6d8) == 1 || get(0x884a48) != 0);
+        }
+        Delay => {
+            for _ in 0..200_000 {
+                invoke!(0x475ab1);
+            }
+            invoke!(0x475a45);
+        }
+        Present => {
+            invoke!(0x484d41);
+            invoke!(0x46c009);
+            invoke!(0x475ab1);
+        }
+    }
+    0
+}

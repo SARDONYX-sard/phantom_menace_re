@@ -1,36 +1,43 @@
 [package]
-name = "pmre_loader32"
-description = "Stage A: 32-bit loader that runs the original WMAIN.EXE from the disc image with Rust HLE"
-version.workspace = true
-edition.workspace = true
+name                   = "pmre_loader32"
+description            = "Portable x64 game driver with embedded compatibility support"
+version.workspace      = true
+edition.workspace      = true
 rust-version.workspace = true
-license.workspace = true
-publish.workspace = true
+license.workspace      = true
+publish.workspace      = true
 
 [[bin]]
 name = "phantom_menace_re"
 path = "src/main.rs"
 
-[build-dependencies]
-embed-resource = "3"
+[dependencies]
+mimalloc.workspace = true
 
-# Everything is used only by the 32-bit Windows build; other targets build
-# a stub that explains how to build the loader.
+[build-dependencies]
+image       = { workspace = true, features = ["ico"] }
+winresource.workspace = true
+
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+tempfile.workspace = true
+
 [target.'cfg(all(windows, target_arch = "x86"))'.dependencies]
-pmre_image.workspace = true
+arrayvec.workspace = true
+pmre_image.workspace   = true
 pmre_ishield.workspace = true
-pmre_pe.workspace = true
-pmre_vfs.workspace = true
-eframe.workspace = true
-gilrs.workspace = true
-getrandom = "0.4"
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
-serde.workspace = true
-snow = "0.10"
-wasapi = "0.28"
-rfd.workspace = true
-serde_json = { workspace = true, features = ["preserve_order"] }
-sys-locale.workspace = true
+pmre_pe.workspace      = true
+pmre_vfs.workspace     = true
+sha2.workspace         = true
+eframe.workspace       = true
+gilrs.workspace        = true
+getrandom.workspace = true
+image                  = { workspace = true, features = ["jpeg"] }
+serde.workspace        = true
+snow.workspace = true
+wasapi.workspace = true
+rfd.workspace          = true
+serde_json             = { workspace = true, features = ["preserve_order"] }
+sys-locale.workspace   = true
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Globalization",
@@ -56,3 +63,7 @@ windows-sys = { workspace = true, features = [
 
 [lints]
 workspace = true
+
+[features]
+heap-profile = []
+remote-smoke = []

@@ -24,8 +24,8 @@ impl Audio {
         queue.drain(..excess);
     }
 
-    pub fn take(&self) -> Vec<u8> {
-        self.queue.lock().unwrap().drain(..).collect()
+    pub fn append_to(&self, out: &mut Vec<u8>) {
+        out.extend(self.queue.lock().unwrap().drain(..));
     }
 
     pub fn run(&self, host: bool, stop: &AtomicBool) {
@@ -60,11 +60,12 @@ impl Audio {
             )?;
             let event = client.set_get_eventhandle()?;
             let capture = client.get_audiocaptureclient()?;
+            let mut samples = Vec::new();
             client.start_stream()?;
             while !stop.load(Ordering::Relaxed) {
                 let _ = event.wait_for_event(100);
                 while let Some(frames @ 1..) = capture.get_next_packet_size()? {
-                    let mut samples = vec![0; (frames as usize).saturating_mul(FRAME)];
+                    samples.resize((frames as usize).saturating_mul(FRAME), 0);
                     let (n, _) = capture.read_from_device(&mut samples)?;
                     self.push(&samples[..(n as usize).saturating_mul(FRAME)]);
                 }
@@ -83,13 +84,15 @@ impl Audio {
                 None,
             )?;
             let render = client.get_audiorenderclient()?;
+            let mut data = Vec::new();
             client.start_stream()?;
             while !stop.load(Ordering::Relaxed) {
                 let available =
                     (client.get_available_space_in_frames()? as usize).saturating_mul(FRAME);
                 let mut queue = self.queue.lock().unwrap();
                 let n = available.min(queue.len());
-                let mut data: Vec<_> = queue.drain(..n).collect();
+                data.clear();
+                data.extend(queue.drain(..n));
                 drop(queue);
                 if n != 0 {
                     if self.muted.load(Ordering::Relaxed) {

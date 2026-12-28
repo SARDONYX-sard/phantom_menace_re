@@ -1,10 +1,12 @@
-# `cargo build --release` builds phantom_menace_re.exe: the loader runs the
-# 32-bit game in its own process, so the default target is 32-bit Windows.
+# The portable application is always x64.
 [build]
-target = "i686-pc-windows-msvc"
+target = "x86_64-pc-windows-msvc"
 
 # Static CRT: the executable needs no Visual C++ runtime installed.
 [target.i686-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
 
 [alias]

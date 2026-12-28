@@ -100,6 +100,9 @@ pub fn load(path: &str) -> Result<u32, String> {
         other => return Err(format!("{path} is not a virtual file: {other:?}")),
     };
     let bytes = read(&data).map_err(|e| format!("{path}: {e}"))?;
+    if name == super::GAME_EXE && super::bridge::enabled() {
+        super::bridge::verify(&bytes)?;
+    }
     let pe = PeImage::parse(&bytes).map_err(|e| format!("{path}: {e}"))?;
     let mut image = pe.map().map_err(|e| format!("{path}: {e}"))?;
 

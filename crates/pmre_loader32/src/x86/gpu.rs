@@ -166,7 +166,12 @@ enum Op {
     ClearDepth { view: wgpu::TextureView, value: f32 },
 }
 
+// Handle identity includes the texture generation. When a surface is
+// uploaded again its new view cannot match an older binding.
+type TexturePair = [(wgpu::TextureView, wgpu::Sampler); 2];
+
 struct Renderer {
+    bindings: HashMap<TexturePair, (wgpu::BindGroup, u64)>,
     uniform_layout: wgpu::BindGroupLayout,
     texture_layout: wgpu::BindGroupLayout,
     pipeline_layout: wgpu::PipelineLayout,
@@ -178,6 +183,7 @@ struct Renderer {
     ops: Vec<Op>,
     vertices: Vec<u8>,
     uniforms: Vec<u8>,
+    rgba: Vec<u8>,
     vertex_buffer: Option<wgpu::Buffer>,
     uniform_buffer: Option<wgpu::Buffer>,
     display: Option<(u64, wgpu::Texture, wgpu::TextureView, u32, u32)>,
@@ -268,6 +274,7 @@ impl Renderer {
             texture_layout,
             pipeline_layout,
             shader,
+            bindings: HashMap::new(),
             pipelines: HashMap::new(),
             samplers: HashMap::new(),
             textures: HashMap::new(),
@@ -275,6 +282,7 @@ impl Renderer {
             ops: Vec::new(),
             vertices: Vec::new(),
             uniforms: Vec::new(),
+            rgba: Vec::new(),
             vertex_buffer: None,
             uniform_buffer: None,
             display: None,
@@ -443,7 +451,8 @@ impl Renderer {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        write_rgba(&ctx.queue, &texture, w, h, &s.to_rgba());
+        s.write_rgba(&mut self.rgba);
+        write_rgba(&ctx.queue, &texture, w, h, &self.rgba);
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let sampler = self.sampler(
             &ctx.device,
@@ -467,7 +476,7 @@ impl Renderer {
             gpu_vertex_raw([x2, y2, 0.0, 1.0], [1.0, 1.0]),
             gpu_vertex_raw([x1, y2, 0.0, 1.0], [0.0, 1.0]),
         ];
-        let first = self.push_vertices(&quad);
+        let (first, _) = self.push_vertices(quad);
         let uniform = self.push_uniform(&u);
         let (pw, ph) = target.pixel_size();
         self.ops.push(Op::Draw(DrawOp {
@@ -485,6 +494,19 @@ impl Renderer {
             count: 6,
             scissor: [0, 0, pw, ph],
         }));
+    }
+
+    fn cached_bind(&mut self, device: &wgpu::Device, key: TexturePair) -> wgpu::BindGroup {
+        if let Some((group, used)) = self.bindings.get_mut(&key) {
+            *used = self.frame;
+            return group.clone();
+        }
+        let [(v0, s0), (v1, s1)] = &key;
+        let group = self.bind_group(device, v0, s0, Some((v1, s1)));
+        if self.bindings.len() < 1024 {
+            self.bindings.insert(key, (group.clone(), self.frame));
+        }
+        group
     }
 
     fn bind_group(
@@ -519,19 +541,21 @@ impl Renderer {
         })
     }
 
-    fn push_vertices(&mut self, vertices: &[[f32; 16]]) -> u32 {
+    fn push_vertices(&mut self, vertices: impl IntoIterator<Item = [f32; 16]>) -> (u32, u32) {
+        let vertices = vertices.into_iter();
+        self.vertices.reserve(vertices.size_hint().0 * VERTEX_SIZE);
         let first = (self.vertices.len() / VERTEX_SIZE) as u32;
         for v in vertices {
             for f in v {
                 self.vertices.extend_from_slice(&f.to_le_bytes());
             }
         }
-        first
+        (first, (self.vertices.len() / VERTEX_SIZE) as u32 - first)
     }
 
     fn push_uniform(&mut self, u: &Uniform) -> u32 {
         let offset = self.uniforms.len();
-        self.uniforms.extend_from_slice(&u.bytes());
+        u.write_to(&mut self.uniforms);
         self.uniforms.resize(offset + UNIFORM_STRIDE, 0);
         offset as u32
     }
@@ -546,7 +570,7 @@ impl Renderer {
             return (cached.view.clone(), cached.has_alpha, cached.keyed);
         }
         let (w, h) = (s.width.max(1), s.height.max(1));
-        let (rgba, has_alpha, keyed) = decode_texture(s);
+        let (has_alpha, keyed) = decode_texture(s, &mut self.rgba);
         // A new texture each time: draws already recorded keep the old one.
         let texture = ctx.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("pmre_texture"),
@@ -562,7 +586,7 @@ impl Renderer {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        write_rgba(&ctx.queue, &texture, w, h, &rgba);
+        write_rgba(&ctx.queue, &texture, w, h, &self.rgba);
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         self.textures.insert(
             s.id,
@@ -580,16 +604,10 @@ impl Renderer {
     /// Submits the recorded work, then whatever `extra` encodes.
     fn flush_with(&mut self, ctx: &Context, extra: impl FnOnce(&mut wgpu::CommandEncoder)) {
         let device = &ctx.device;
-        let keys: Vec<PipelineKey> = self
-            .ops
-            .iter()
-            .filter_map(|op| match op {
-                Op::Draw(d) => Some(d.pipeline),
-                Op::ClearDepth { .. } => None,
-            })
-            .collect();
-        for key in keys {
-            self.pipeline(device, key);
+        for index in 0..self.ops.len() {
+            if let Op::Draw(d) = &self.ops[index] {
+                self.pipeline(device, d.pipeline);
+            }
         }
         let vertex_buffer = grow(
             device,
@@ -624,7 +642,7 @@ impl Renderer {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("pmre_frame"),
         });
-        let ops = std::mem::take(&mut self.ops);
+        let ops = &self.ops;
         let mut i = 0;
         while i < ops.len() {
             match &ops[i] {
@@ -705,6 +723,7 @@ impl Renderer {
         }
         extra(&mut encoder);
         ctx.queue.submit([encoder.finish()]);
+        self.ops.clear();
         self.vertices.clear();
         self.uniforms.clear();
     }
@@ -822,8 +841,7 @@ impl Uniform {
         }
     }
 
-    fn bytes(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(UNIFORM_SIZE as usize);
+    fn write_to(&self, out: &mut Vec<u8>) {
         for f in self
             .screen
             .iter()
@@ -840,7 +858,6 @@ impl Uniform {
         {
             out.extend_from_slice(&u.to_le_bytes());
         }
-        out
     }
 }
 
@@ -887,7 +904,7 @@ fn expand(v: u32, mask: u32) -> u8 {
 }
 
 /// Texture pixels as RGBA8, with colour-keyed texels transparent black.
-fn decode_texture(s: &SurfaceState) -> (Vec<u8>, bool, bool) {
+fn decode_texture(s: &SurfaceState, out: &mut Vec<u8>) -> (bool, bool) {
     let (w, h) = (s.width as usize, s.height as usize);
     let f = s.format;
     let has_alpha = f.flags & DDPF_ALPHAPIXELS != 0 && f.a != 0;
@@ -901,7 +918,8 @@ fn decode_texture(s: &SurfaceState) -> (Vec<u8>, bool, bool) {
             .map(|p| p.get().inner.entries())
             .unwrap_or([0; 256])
     });
-    let mut out = Vec::with_capacity(w * h * 4);
+    out.clear();
+    out.reserve(w * h * 4);
     for y in 0..h {
         let row = s.pixels.get(y * pitch..).unwrap_or(&[]);
         for x in 0..w {
@@ -929,7 +947,7 @@ fn decode_texture(s: &SurfaceState) -> (Vec<u8>, bool, bool) {
             }
         }
     }
-    (out, has_alpha, keyed)
+    (has_alpha, keyed)
 }
 
 fn find_zbuffer(t: &SurfaceState) -> Option<ComRef<Surface>> {
@@ -943,21 +961,19 @@ fn find_zbuffer(t: &SurfaceState) -> Option<ComRef<Surface>> {
 pub fn draw(state: &DeviceState, prepared: &Prepared) {
     let start = std::time::Instant::now();
     let rs = &state.render_states;
-    let target = state.target.clone();
+    let target = &state.target;
     // Lock order: render target, z-buffer, textures, then the renderer.
     let mut t = target.get().inner.lock();
     let zbuffer = find_zbuffer(&t);
     let mut z = zbuffer.as_ref().map(|z| z.get().inner.lock());
-    let textures: Vec<Option<ComRef<Surface>>> = (0..2)
-        .map(|s| {
-            state.textures[s].clone().or_else(|| {
-                (s == 0 && rs[raster::RS_TEXTUREHANDLE] != 0)
-                    .then(|| super::d3d::texture_by_handle(rs[raster::RS_TEXTUREHANDLE]))
-                    .flatten()
-            })
-        })
-        .map(|t| t.filter(|t| t.as_ptr() != target.as_ptr()))
-        .collect();
+    let fallback = (state.textures[0].is_none() && rs[raster::RS_TEXTUREHANDLE] != 0)
+        .then(|| super::d3d::texture_by_handle(rs[raster::RS_TEXTUREHANDLE]))
+        .flatten();
+    let textures = [
+        state.textures[0].as_ref().or(fallback.as_ref()),
+        state.textures[1].as_ref(),
+    ]
+    .map(|t| t.filter(|t| t.as_ptr() != target.as_ptr()));
     let tex0 = textures[0].as_ref().map(|t| t.get().inner.lock());
     let same =
         matches!((&textures[0], &textures[1]), (Some(a), Some(b)) if a.as_ptr() == b.as_ptr());
@@ -1042,14 +1058,12 @@ pub fn draw(state: &DeviceState, prepared: &Prepared) {
         u.fog_color = unpack_color(rs[raster::RS_FOGCOLOR]);
         u.tfactor = unpack_color(rs[raster::RS_TEXTUREFACTOR]);
 
-        let view0 = s0.as_ref().map_or(&r.white, |t| &t.0).clone();
-        let stage1 = s1.as_ref().map(|t| t.0.clone());
-        let bind = r.bind_group(
-            &ctx.device,
-            &view0,
-            &sampler0,
-            stage1.as_ref().map(|v| (v, &sampler1)),
-        );
+        let view0 = s0.map_or_else(|| r.white.clone(), |t| t.0);
+        let second = match s1 {
+            Some(t) => (t.0, sampler1),
+            None => (r.white.clone(), sampler0.clone()),
+        };
+        let bind = r.cached_bind(&ctx.device, [(view0, sampler0), second]);
         let blend = (rs[raster::RS_ALPHABLENDENABLE] != 0).then(|| match rs[raster::RS_SRCBLEND] {
             12 => (5, 6),
             13 => (6, 5),
@@ -1075,19 +1089,22 @@ pub fn draw(state: &DeviceState, prepared: &Prepared) {
             (vp.height * scale).min(ph - sy),
         ];
         let cull = rs[raster::RS_CULLMODE];
-        let tris: Vec<[f32; 16]> = prepared
+        let tris = prepared
             .triangles
             .iter()
             .filter(|tri| !culled(tri, cull))
-            .flat_map(|tri| tri.iter().map(gpu_vertex).collect::<Vec<_>>())
-            .collect();
-        let lines: Vec<[f32; 16]> = prepared.lines.iter().flatten().map(gpu_vertex).collect();
-        let points: Vec<[f32; 16]> = prepared.points.iter().map(gpu_vertex).collect();
-        for (topology, list) in [(0u8, tris), (1, lines), (2, points)] {
-            if list.is_empty() {
+            .flatten()
+            .map(gpu_vertex);
+        let lines = prepared.lines.iter().flatten().map(gpu_vertex);
+        let points = prepared.points.iter().map(gpu_vertex);
+        for (topology, (first, count)) in [
+            (0u8, r.push_vertices(tris)),
+            (1, r.push_vertices(lines)),
+            (2, r.push_vertices(points)),
+        ] {
+            if count == 0 {
                 continue;
             }
-            let first = r.push_vertices(&list);
             r.ops.push(Op::Draw(DrawOp {
                 color: (color.id, color.view.clone()),
                 depth: depth.clone(),
@@ -1100,7 +1117,7 @@ pub fn draw(state: &DeviceState, prepared: &Prepared) {
                 bind: bind.clone(),
                 uniform,
                 first,
-                count: list.len() as u32,
+                count,
                 scissor,
             }));
         }
@@ -1123,10 +1140,10 @@ pub fn clear(target: &ComRef<Surface>, rects: &[D3dRect], flags: u32, color: u32
         x2: t.width as i32,
         y2: t.height as i32,
     };
-    let rects: Vec<D3dRect> = if rects.is_empty() {
-        vec![full]
+    let rects = if rects.is_empty() {
+        std::slice::from_ref(&full)
     } else {
-        rects.to_vec()
+        rects
     };
     let clear_color = flags & 1 != 0;
     let clear_depth = flags & 2 != 0 && z.is_some();
@@ -1169,21 +1186,20 @@ pub fn clear(target: &ComRef<Surface>, rects: &[D3dRect], flags: u32, color: u32
         );
         let white = r.white.clone();
         let bind = r.bind_group(&ctx.device, &white, &sampler, None);
-        let mut quads = Vec::new();
-        for rect in &rects {
+        let quads = rects.iter().flat_map(|rect| {
             let (x1, y1) = (rect.x1 as f32 - 0.5, rect.y1 as f32 - 0.5);
             let (x2, y2) = (rect.x2 as f32 - 0.5, rect.y2 as f32 - 0.5);
             let v = |x, y| gpu_vertex_raw([x, y, z_value, 1.0], [0.0, 0.0]);
-            quads.extend([
+            [
                 v(x1, y1),
                 v(x2, y1),
                 v(x1, y2),
                 v(x2, y1),
                 v(x2, y2),
                 v(x1, y2),
-            ]);
-        }
-        let first = r.push_vertices(&quads);
+            ]
+        });
+        let (first, count) = r.push_vertices(quads);
         let (pw, ph) = target.pixel_size();
         r.ops.push(Op::Draw(DrawOp {
             color: (target.id, target.view.clone()),
@@ -1197,7 +1213,7 @@ pub fn clear(target: &ComRef<Surface>, rects: &[D3dRect], flags: u32, color: u32
             bind,
             uniform,
             first,
-            count: quads.len() as u32,
+            count,
             scissor: [0, 0, pw, ph],
         }));
     });
@@ -1224,29 +1240,47 @@ pub fn read_back(s: &mut SurfaceState) {
     let Some(target) = s.gpu.as_ref() else { return };
     let scale = target.scale as usize;
     let texture = target.texture.clone();
-    let Some((data, row)) = read_texture(&texture, true) else {
+    let Some(()) = read_texture(&texture, true, |data, row| copy_pixels(s, scale, data, row))
+    else {
         return;
     };
-    copy_pixels(s, scale, data, row);
     perf::add(&perf::READBACK_NS, start);
 }
 
 /// The display texture has already been submitted. Reading it from the
 /// streaming worker must not flush the game's pending draw commands.
-pub fn display_pixels(frame: &present::GpuFrame) -> Option<(Vec<u8>, usize)> {
-    read_texture(frame.view.texture(), false)
+pub fn display_pixels<T>(
+    frame: &present::GpuFrame,
+    use_pixels: impl FnOnce(&[u8], usize) -> T,
+) -> Option<T> {
+    read_texture(frame.view.texture(), false, use_pixels)
 }
 
-fn read_texture(texture: &wgpu::Texture, flush: bool) -> Option<(Vec<u8>, usize)> {
+fn read_texture<T>(
+    texture: &wgpu::Texture,
+    flush: bool,
+    use_pixels: impl FnOnce(&[u8], usize) -> T,
+) -> Option<T> {
     let ctx = CONTEXT.get()?;
     let (tw, th) = (texture.width(), texture.height());
     let bytes_per_row = (tw * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-    let buffer = ctx.device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("pmre_readback"),
-        size: u64::from(bytes_per_row) * u64::from(th),
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
+    // The game and streaming worker can be mapping different textures at
+    // the same time. Recycle only after the borrowed mapping is released.
+    thread_local! {
+        static READBACK: std::cell::Cell<Option<wgpu::Buffer>> = const { std::cell::Cell::new(None) };
+    }
+    let size = u64::from(bytes_per_row) * u64::from(th);
+    let buffer = READBACK
+        .take()
+        .filter(|b| b.size() >= size)
+        .unwrap_or_else(|| {
+            ctx.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("pmre_readback"),
+                size,
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        });
     let copy = |encoder: &mut wgpu::CommandEncoder| {
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
@@ -1277,23 +1311,24 @@ fn read_texture(texture: &wgpu::Texture, flush: bool) -> Option<(Vec<u8>, usize)
         copy(&mut encoder);
         ctx.queue.submit([encoder.finish()]);
     }
-    buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    buffer.slice(..size).map_async(wgpu::MapMode::Read, |_| {});
     if let Err(e) = ctx.device.poll(wgpu::PollType::wait_indefinitely()) {
         log!("gpu: read back failed: {e}");
         return None;
     }
-    let data = match buffer.slice(..).get_mapped_range() {
-        Ok(view) => view.to_vec(),
+    let data = match buffer.slice(..size).get_mapped_range() {
+        Ok(view) => use_pixels(&view, bytes_per_row as usize),
         Err(e) => {
             log!("gpu: read back mapping failed: {e}");
             return None;
         }
     };
     buffer.unmap();
-    Some((data, bytes_per_row as usize))
+    READBACK.set(Some(buffer));
+    Some(data)
 }
 
-fn copy_pixels(s: &mut SurfaceState, scale: usize, data: Vec<u8>, row: usize) {
+fn copy_pixels(s: &mut SurfaceState, scale: usize, data: &[u8], row: usize) {
     let f = s.format;
     let bytes = f.bytes();
     let pitch = s.pitch as usize;
@@ -1364,6 +1399,8 @@ pub fn present(s: &SurfaceState) {
         });
         r.frame += 1;
         let frame = r.frame;
+        r.bindings
+            .retain(|_, (_, used)| frame.saturating_sub(*used) <= 2);
         r.textures
             .retain(|_, t| t.last_used.saturating_add(TEXTURE_LIFETIME) >= frame);
         Some(present::GpuFrame {

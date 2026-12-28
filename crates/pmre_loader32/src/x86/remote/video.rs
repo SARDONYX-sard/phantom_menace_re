@@ -6,61 +6,86 @@ use std::io::{self, Cursor};
 const WIDTH: usize = 960;
 const HEIGHT: usize = 720;
 
-pub(super) fn capture() -> io::Result<Vec<u8>> {
-    if let Some(gpu) = present::latest_gpu_frame() {
-        if let Some((pixels, pitch)) = gpu::display_pixels(&gpu) {
-            return encode(&pixels, gpu.width, gpu.height, pitch, gpu.render_scale);
-        }
-    } else if let Some(frame) = present::latest_frame() {
-        return encode(
-            &frame.rgba,
-            frame.width,
-            frame.height,
-            frame.width.saturating_mul(4),
-            1,
-        );
-    }
-    Ok(Vec::new())
+#[derive(Default)]
+pub(super) struct Encoder {
+    rgb: Vec<u8>,
 }
 
-// Bound the source dimensions before computing sample offsets on i686.
-#[allow(clippy::arithmetic_side_effects)]
+impl Encoder {
+    pub(super) fn capture(&mut self, out: &mut Vec<u8>) -> io::Result<()> {
+        if let Some(gpu) = present::latest_gpu_frame() {
+            return gpu::display_pixels(&gpu, |pixels, pitch| {
+                self.encode(pixels, gpu.width, gpu.height, pitch, gpu.render_scale, out)
+            })
+            .unwrap_or(Ok(()));
+        } else if let Some(frame) = present::latest_frame() {
+            return self.encode(
+                &frame.rgba,
+                frame.width,
+                frame.height,
+                frame.width.saturating_mul(4),
+                1,
+                out,
+            );
+        }
+        Ok(())
+    }
+
+    // Bound the source dimensions before computing sample offsets on i686.
+    #[allow(clippy::arithmetic_side_effects)]
+    fn encode(
+        &mut self,
+        pixels: &[u8],
+        width: usize,
+        height: usize,
+        pitch: usize,
+        render_scale: usize,
+        out: &mut Vec<u8>,
+    ) -> io::Result<()> {
+        if width == 0
+            || height == 0
+            || width > 32768
+            || height > 32768
+            || pitch < width.saturating_mul(4)
+            || pixels.len() < pitch.saturating_mul(height)
+        {
+            return Err(io::Error::other("Invalid game frame"));
+        }
+        // Sample the internal texture directly into the JPEG input. The guest
+        // scales the game's native resolution to its own window.
+        let scale = (WIDTH as f64 / width as f64)
+            .min(HEIGHT as f64 / height as f64)
+            .min(1.0 / render_scale.max(1) as f64);
+        let w = ((width as f64 * scale).round() as usize).max(1);
+        let h = ((height as f64 * scale).round() as usize).max(1);
+        let rgb = &mut self.rgb;
+        rgb.clear();
+        rgb.reserve(w * h * 3);
+        for y in 0..h {
+            let row = ((2 * y + 1) * height / (2 * h)) * pitch;
+            for x in 0..w {
+                let i = row + ((2 * x + 1) * width / (2 * w)) * 4;
+                rgb.extend_from_slice(&pixels[i..i + 3]);
+            }
+        }
+        JpegEncoder::new_with_quality(out, 78)
+            .encode(rgb, w as u32, h as u32, image::ExtendedColorType::Rgb8)
+            .map_err(io::Error::other)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
 fn encode(
     pixels: &[u8],
     width: usize,
     height: usize,
     pitch: usize,
-    render_scale: usize,
+    scale: usize,
 ) -> io::Result<Vec<u8>> {
-    if width == 0
-        || height == 0
-        || width > 32768
-        || height > 32768
-        || pitch < width.saturating_mul(4)
-        || pixels.len() < pitch.saturating_mul(height)
-    {
-        return Err(io::Error::other("Invalid game frame"));
-    }
-    // Sample the internal texture directly into the JPEG input. The guest
-    // scales the game's native resolution to its own window.
-    let scale = (WIDTH as f64 / width as f64)
-        .min(HEIGHT as f64 / height as f64)
-        .min(1.0 / render_scale.max(1) as f64);
-    let w = ((width as f64 * scale).round() as usize).max(1);
-    let h = ((height as f64 * scale).round() as usize).max(1);
-    let mut rgb = Vec::with_capacity(w * h * 3);
-    for y in 0..h {
-        let row = ((2 * y + 1) * height / (2 * h)) * pitch;
-        for x in 0..w {
-            let i = row + ((2 * x + 1) * width / (2 * w)) * 4;
-            rgb.extend_from_slice(&pixels[i..i + 3]);
-        }
-    }
-    let mut jpeg = Vec::new();
-    JpegEncoder::new_with_quality(&mut jpeg, 78)
-        .encode(&rgb, w as u32, h as u32, image::ExtendedColorType::Rgb8)
-        .map_err(io::Error::other)?;
-    Ok(jpeg)
+    let mut out = Vec::new();
+    Encoder::default().encode(pixels, width, height, pitch, scale, &mut out)?;
+    Ok(out)
 }
 
 pub(super) fn decode(jpeg: &[u8]) -> io::Result<ColorImage> {

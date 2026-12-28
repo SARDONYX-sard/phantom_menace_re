@@ -1,7 +1,7 @@
 name: Package
 description: >
   Build phantom_menace_re.exe into stage/phantom_menace_re/ and, unless `pack`
-  is "false", zip that folder into dist/phantom_menace_re-windows-x86.zip.
+  is "false", zip the portable executable into dist/phantom_menace_re-windows-x64.zip.
 
 inputs:
   pack:
@@ -14,8 +14,7 @@ inputs:
 runs:
   using: composite
   steps:
-    # `cargo install-bin` (xtask) builds the release executable (static CRT,
-    # i686) and copies it into the folder.
+    # The x64 executable includes the i686 compatibility host.
     - name: Build
       shell: bash
       run: cargo install-bin stage/phantom_menace_re --release --locked
@@ -25,5 +24,5 @@ runs:
       shell: bash
       run: |
         mkdir -p dist
-        (cd stage/phantom_menace_re && 7z a -tzip ../../dist/phantom_menace_re-windows-x86.zip . > /dev/null)
+        (cd stage/phantom_menace_re && 7z a -tzip ../../dist/phantom_menace_re-windows-x64.zip phantom_menace_re.exe > /dev/null)
         ls -l dist

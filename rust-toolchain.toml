@@ -1,5 +1,5 @@
-# The loader is a 32-bit Windows program: rustup installs its target too.
+# Build the portable application and the embedded DLL compatibility host.
 [toolchain]
-channel = "stable"
-targets = ["i686-pc-windows-msvc"]
+channel    = "stable"
+targets    = ["x86_64-pc-windows-msvc", "i686-pc-windows-msvc"]
 components = ["rustfmt", "clippy"]

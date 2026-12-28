@@ -401,7 +401,7 @@ unsafe extern "system" fn dev_get_device_data(
         // Count (and with max = INFINITE and no PEEK, flush) the buffer.
         let n = input::pending(kind);
         if !peek {
-            input::take_events(kind, max, false);
+            input::read_events(kind, max, false, |_, _| {});
         }
         // SAFETY: as above.
         unsafe { in_out.write_unaligned(n.min(max) as u32) };
@@ -410,9 +410,8 @@ unsafe extern "system" fn dev_get_device_data(
     if kind == Kind::Mouse && !MOUSE_DATA_SEEN.swap(true, std::sync::atomic::Ordering::Relaxed) {
         log!("DirectInput: the game reads buffered mouse data");
     }
-    let events = input::take_events(kind, max, peek);
     let stride = (object_size as usize).max(16);
-    for (i, e) in events.iter().enumerate() {
+    let count = input::read_events(kind, max, peek, |i, e| {
         // SAFETY: the game passes room for `max` objects of `object_size`.
         unsafe {
             let p = data.add(i.saturating_mul(stride));
@@ -421,9 +420,9 @@ unsafe extern "system" fn dev_get_device_data(
             wr(p, 8, e.time);
             wr(p, 12, e.sequence);
         }
-    }
+    });
     // SAFETY: as above.
-    unsafe { in_out.write_unaligned(events.len() as u32) };
+    unsafe { in_out.write_unaligned(count as u32) };
     S_OK
 }
 

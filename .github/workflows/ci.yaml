@@ -36,8 +36,7 @@ jobs:
       - run: rustup toolchain install
       - run: cargo fmt --all --check
 
-  # The loader is a 32-bit Windows program (the default target in
-  # .cargo/config.toml), so it is checked and tested on Windows only.
+  # Check the portable application and its private compatibility code.
   check:
     name: Check
     runs-on: windows-latest
@@ -50,6 +49,10 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test --workspace --locked --no-fail-fast
+      - name: Check compatibility code
+        run: cargo clippy -p pmre_loader32 --target i686-pc-windows-msvc --all-targets --all-features --locked -- -D warnings
+      - name: Test compatibility code
+        run: cargo test -p pmre_loader32 --target i686-pc-windows-msvc --locked
 
   # A package to try out: the folder is uploaded and the artifact's zip is the
   # package.
@@ -66,6 +69,6 @@ jobs:
           pack: "false"
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: phantom_menace_re-windows-x86
+          name: phantom_menace_re-windows-x64
           path: stage/phantom_menace_re/
           if-no-files-found: error

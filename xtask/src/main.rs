@@ -14,6 +14,8 @@ use pmre_pe::{ImportName, PeImage};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+mod recompile;
+
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 const USAGE: &str = "\
@@ -24,6 +26,7 @@ commands:
                            build phantom_menace_re.exe and copy it into DIR
                            (also `cargo install-bin <DIR>`)
   ls                       list every file in the image
+  x64-entry --out FILE.rs  translate WMAIN startup until an unhandled import
   manifest [--out FILE]    write a JSON manifest (path, size, SHA-256) of the image
   pe <PATH-IN-IMAGE>       dump PE headers, sections, imports and exports
   disasm <PATH-IN-IMAGE> <RVA|EXPORT> [COUNT]
@@ -345,6 +348,15 @@ fn run() -> Result<()> {
     let args = parse_args()?;
     match args.command.as_str() {
         "ls" => cmd_ls(&resolve_iso(&args)?),
+        "x64-entry" => {
+            let out = args.out.as_ref().ok_or("x64-entry needs --out FILE.rs")?;
+            let mut iso = open_image(&resolve_iso(&args)?)?;
+            let entry = iso.find("GAMEDATA/BIN/WMAIN.EXE")?;
+            let data = iso.read_file(&entry)?;
+            let source = recompile::entry(&PeImage::parse(&data)?)?;
+            std::fs::write(out, source)?;
+            Ok(())
+        }
         "manifest" => cmd_manifest(&resolve_iso(&args)?, args.out.as_deref()),
         "pe" => {
             let inner = args
@@ -408,20 +420,28 @@ fn main() {
 const GAME_BIN: &str = "phantom_menace_re";
 
 /// `cargo install-bin <dir> [--release] [cargo args...]`: builds the game
-/// executable and copies it into `<dir>` (created if needed), with the
-/// files in `crates/pmre_loader32/dist` (cheat list, UI translations).
-/// Settings, saves and logs go to `<dir>/pmre_data`.
+/// executable and copies it into the requested directory.
 fn install_bin(args: &[String]) -> Result<()> {
     let (dir, cargo_args) = match args.split_first() {
         Some((dir, rest)) if !dir.starts_with('-') => (PathBuf::from(dir), rest),
-        _ => return Err("usage: cargo install-bin <dir> [--release] [cargo args...]".into()),
+        _ => {
+            return Err("usage: cargo install-bin <dir> [--release] [cargo args...]".into());
+        }
     };
+    std::fs::create_dir_all(&dir)?;
+    let exe = build_game(cargo_args)?;
+    std::fs::copy(exe, dir.join("phantom_menace_re.exe"))?;
+    Ok(())
+}
+
+fn build_game(cargo_args: &[String]) -> Result<PathBuf> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     // Diagnostics go to the terminal; stdout carries the JSON that says
     // where the executable landed (target and CARGO_TARGET_DIR included).
     let mut child = std::process::Command::new(cargo)
         .args(["build", "-p", "pmre_loader32", "--bin", GAME_BIN])
         .arg("--message-format=json-render-diagnostics")
+        .args(["--target", "x86_64-pc-windows-msvc"])
         .args(cargo_args)
         .stdout(std::process::Stdio::piped())
         .spawn()?;
@@ -434,31 +454,7 @@ fn install_bin(args: &[String]) -> Result<()> {
     if !child.wait()?.success() {
         return Err("cargo build failed".into());
     }
-    let exe = exe.ok_or("cargo built no phantom_menace_re executable")?;
-    std::fs::create_dir_all(&dir)?;
-    let file_name = exe.file_name().ok_or("executable has no file name")?;
-    let target = dir.join(file_name);
-    std::fs::copy(&exe, &target)?;
-    eprintln!("installed {}", target.display());
-    // The files that ship beside it (cheat list, UI translations).
-    copy_tree(&workspace_root().join("crates/pmre_loader32/dist"), &dir)?;
-    Ok(())
-}
-
-/// Copies every file under `from` into `to`, keeping the folders.
-fn copy_tree(from: &Path, to: &Path) -> Result<()> {
-    for entry in std::fs::read_dir(from)? {
-        let entry = entry?;
-        let target = to.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
-            std::fs::create_dir_all(&target)?;
-            copy_tree(&entry.path(), &target)?;
-        } else {
-            std::fs::copy(entry.path(), &target)?;
-            eprintln!("installed {}", target.display());
-        }
-    }
-    Ok(())
+    exe.ok_or_else(|| "cargo built no phantom_menace_re executable".into())
 }
 
 /// The game executable, if `line` (one of cargo's JSON messages) announces

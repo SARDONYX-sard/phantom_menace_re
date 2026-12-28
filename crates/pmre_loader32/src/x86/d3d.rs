@@ -56,9 +56,9 @@ fn new_handle() -> u32 {
 /// Draws through the GPU renderer, or the software rasterizer without one.
 fn draw(state: &DeviceState, prim: u32, fvf: u32, data: &[u8], indices: Option<&[u16]>) {
     if super::gpu::active() {
-        if let Some(prepared) = raster::prepare(state, prim, fvf, data, indices) {
-            super::gpu::draw(state, &prepared);
-        }
+        raster::prepare(state, prim, fvf, data, indices, |prepared| {
+            super::gpu::draw(state, prepared);
+        });
     } else {
         raster::draw(state, prim, fvf, data, indices);
     }
@@ -1336,13 +1336,18 @@ unsafe fn clear(
     color: u32,
     z: f32,
 ) -> i32 {
-    let rect_list: Vec<raster::D3dRect> = if rects.is_null() {
-        Vec::new()
+    let rect_list = if rects.is_null() {
+        std::borrow::Cow::Borrowed(&[][..])
+    } else if rects.is_aligned() {
+        // SAFETY: the caller provides count readable rectangles until Clear returns.
+        std::borrow::Cow::Borrowed(unsafe { std::slice::from_raw_parts(rects, count as usize) })
     } else {
         // SAFETY: per the contract above.
-        (0..count as usize)
-            .map(|i| unsafe { rects.add(i).read_unaligned() })
-            .collect()
+        std::borrow::Cow::Owned(
+            (0..count as usize)
+                .map(|i| unsafe { rects.add(i).read_unaligned() })
+                .collect(),
+        )
     };
     trace!(
         "IDirect3DViewport3::Clear({} rects, flags {flags:#x}, color {color:#x}, z {z})",

@@ -19,6 +19,14 @@
 // terminal it attaches to that console for its log echo.
 #![windows_subsystem = "windows"]
 
+// Profiling wraps the same allocator on the compatibility host.
+#[cfg(not(all(windows, target_arch = "x86", feature = "heap-profile")))]
+#[global_allocator]
+static HEAP: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
+#[cfg(any(test, all(windows, any(target_arch = "x86", target_arch = "x86_64"))))]
+mod engine;
+
 #[cfg(all(windows, target_arch = "x86"))]
 mod x86;
 
@@ -30,7 +38,12 @@ fn main() {
     }
 }
 
-#[cfg(not(all(windows, target_arch = "x86")))]
+#[cfg(all(windows, target_arch = "x86_64"))]
+fn main() -> std::io::Result<()> {
+    engine::run()
+}
+
+#[cfg(not(all(windows, any(target_arch = "x86", target_arch = "x86_64"))))]
 fn main() {
     eprintln!(
         "phantom_menace_re must be built for i686-pc-windows-msvc \
