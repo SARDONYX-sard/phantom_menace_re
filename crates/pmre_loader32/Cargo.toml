@@ -15,6 +15,7 @@ path = "src/main.rs"
 mimalloc.workspace = true
 
 [build-dependencies]
+serde_json.workspace  = true
 image                 = { workspace = true, features = ["ico"] }
 winresource.workspace = true
 

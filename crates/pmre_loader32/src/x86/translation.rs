@@ -13,6 +13,7 @@
 //! (and a starting `translation.json` if there is none). Only strings that
 //! differ from the original change anything; keys can be left out.
 
+use crate::x86::i18n::Msg;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -113,7 +114,7 @@ pub fn apply(vfs: &mut Vfs, data: &Path, lab: Vec<u8>) {
             set_status(None);
             return;
         }
-        Err(e) => return set_status(Some(Text::new("{}: {}", &[&EDITS, &e]))),
+        Err(e) => return set_status(Some(Text::new(Msg::TranslationError, &[&EDITS, &e]))),
     };
     match edited_lab(lab, &text) {
         Ok((bytes, report)) => {
@@ -125,7 +126,7 @@ pub fn apply(vfs: &mut Vfs, data: &Path, lab: Vec<u8>) {
             }
             set_status(Some(report));
         }
-        Err(e) => set_status(Some(Text::new("{}: {}", &[&EDITS, &e]))),
+        Err(e) => set_status(Some(Text::new(Msg::TranslationError, &[&EDITS, &e]))),
     }
 }
 
@@ -178,12 +179,9 @@ fn edited_lab(lab: &[u8], json: &str) -> Result<(Option<Vec<u8>>, Text), String>
         file.data = bytes;
         changed = changed.saturating_add(n);
     }
-    let mut report = Text::new("{} lines changed from translation.json", &[&changed]);
+    let mut report = Text::new(Msg::TranslationChanged, &[&changed]);
     if !lossy.is_empty() {
-        report = report.and(
-            "; some characters have no Shift-JIS form ({}) and show as ?",
-            &[&lossy.join(", ")],
-        );
+        report = report.and(Msg::TranslationUnsupported, &[&lossy.join(", ")]);
     }
     if changed == 0 {
         return Ok((None, report));
@@ -196,7 +194,7 @@ fn edited_lab(lab: &[u8], json: &str) -> Result<(Option<Vec<u8>>, Text), String>
 /// [`status`]. Needs a started game.
 pub fn export(data: &Path) {
     if let Err(e) = write_export(data) {
-        set_status(Some(Text::new("Export failed: {}", &[&e])));
+        set_status(Some(Text::new(Msg::TranslationExportError, &[&e])));
     }
 }
 
@@ -227,12 +225,9 @@ fn write_export(data: &Path) -> Result<(), String> {
         std::fs::write(&edits, &json).map_err(|e| format!("{}: {e}", edits.display()))?;
     }
     set_status(Some(if created {
-        Text::new("Wrote translation.original.json and translation.json", &[])
+        Text::new(Msg::TranslationExported, &[])
     } else {
-        Text::new(
-            "Wrote translation.original.json (translation.json kept)",
-            &[],
-        )
+        Text::new(Msg::TranslationCreated, &[])
     }));
     Ok(())
 }

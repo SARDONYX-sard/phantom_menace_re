@@ -1,4 +1,5 @@
 //! Enumerate active IPv4 interfaces, including VPNs without DNS records.
+use crate::x86::i18n::Msg;
 use std::io;
 use std::net::Ipv4Addr;
 use std::thread::JoinHandle;
@@ -88,17 +89,17 @@ impl Candidates {
             }
         }
         ui.horizontal(|ui| {
-            ui.strong(tr("Host IPv4 addresses"));
+            ui.strong(tr(Msg::RemoteAddresses));
             if self.worker.is_some() {
                 ui.spinner();
-            } else if ui.small_button(tr("Refresh")).clicked() {
+            } else if ui.small_button(tr(Msg::RemoteRefresh)).clicked() {
                 self.refresh();
             }
         });
         if let Some(error) = &self.error {
             ui.colored_label(ui.visuals().error_fg_color, error);
         } else if self.entries.is_empty() && self.worker.is_none() {
-            ui.label(tr("No active IPv4 addresses found."));
+            ui.label(tr(Msg::RemoteNoAddresses));
         }
         egui::ScrollArea::vertical()
             .max_height(150.)
@@ -111,7 +112,11 @@ impl Candidates {
                         let copied = self.copied.is_some_and(|(addr, time)| {
                             addr == *ip && time.elapsed() < Duration::from_secs(2)
                         });
-                        let label = if copied { tr("Copied") } else { tr("Copy IP") };
+                        let label = if copied {
+                            tr(Msg::RemoteCopied)
+                        } else {
+                            tr(Msg::RemoteCopyIp)
+                        };
                         if ui.small_button(label).clicked() {
                             ui.ctx().copy_text(ip.to_string());
                             self.copied = Some((*ip, Instant::now()));

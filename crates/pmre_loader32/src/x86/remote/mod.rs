@@ -8,6 +8,7 @@ mod session;
 pub(crate) mod smoke;
 mod video;
 
+use crate::x86::i18n::Msg;
 use std::io;
 use std::net::{IpAddr, SocketAddr, TcpListener};
 use std::sync::{Arc, atomic::Ordering::Relaxed};
@@ -67,12 +68,12 @@ impl Default for Remote {
 fn parse_key(text: &str) -> io::Result<[u8; 32]> {
     let key = text.trim();
     if key.len() != 64 || !key.is_ascii() {
-        return Err(io::Error::other(tr("Invalid session key")));
+        return Err(io::Error::other(tr(Msg::RemoteInvalidKey)));
     }
     let mut bytes = [0; 32];
     for (byte, pair) in bytes.iter_mut().zip(key.as_bytes().as_chunks::<2>().0) {
         *byte = u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16)
-            .map_err(|_| io::Error::other(tr("Invalid session key")))?;
+            .map_err(|_| io::Error::other(tr(Msg::RemoteInvalidKey)))?;
     }
     Ok(bytes)
 }
@@ -132,7 +133,7 @@ impl Remote {
             SocketAddr::from(([0; 4], self.port))
         } else {
             self.address()
-                .ok_or_else(|| io::Error::other(tr("Enter a valid host IP")))?
+                .ok_or_else(|| io::Error::other(tr(Msg::RemoteInvalidIp)))?
         };
         let key = if host {
             let mut key = [0; 32];
@@ -264,9 +265,9 @@ impl Remote {
 
     pub fn button(&mut self, ui: &mut egui::Ui) {
         let label = if self.session.is_some() {
-            "● Remote"
+            Msg::RemoteRemoteActive
         } else {
-            "Remote"
+            Msg::RemoteRemote
         };
         if ui.toggle_value(&mut self.open, tr(label)).clicked() {
             self.probe = probe::Probe::default();
@@ -278,15 +279,15 @@ impl Remote {
 
     pub fn window(&mut self, ctx: &egui::Context, state: &GameState) {
         let mut open = self.open;
-        egui::Window::new(tr("Remote Desktop"))
+        egui::Window::new(tr(Msg::RemoteTitle))
             .open(&mut open)
             .resizable(false)
             .show(ctx, |ui| {
                 let old = self.mode;
                 ui.add_enabled_ui(self.session.is_none(), |ui| {
                     ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.mode, Mode::Client, tr("Client"));
-                        ui.selectable_value(&mut self.mode, Mode::Host, tr("Host"));
+                        ui.selectable_value(&mut self.mode, Mode::Client, tr(Msg::RemoteClient));
+                        ui.selectable_value(&mut self.mode, Mode::Host, tr(Msg::RemoteHost));
                     });
                 });
                 if old != self.mode {
@@ -304,33 +305,31 @@ impl Remote {
                 }
                 if let Some(s) = &self.session {
                     if let Some(peer) = *s.shared.peer.lock().unwrap() {
-                        ui.label(format!("{} {peer}", tr("Connected")));
+                        ui.label(format!("{} {peer}", tr(Msg::RemoteConnected)));
                         if s.shared.audio.failed.load(Relaxed) {
-                            ui.label(tr("Remote audio unavailable"));
+                            ui.label(tr(Msg::RemoteAudioUnavailable));
                         }
                         if !s.host {
                             let mut muted = s.shared.audio.muted.load(Relaxed);
-                            if ui.checkbox(&mut muted, tr("Mute")).changed() {
+                            if ui.checkbox(&mut muted, tr(Msg::AudioMute)).changed() {
                                 s.shared.audio.muted.store(muted, Relaxed);
                             }
                         }
                     } else if s.host {
                         let label = if *state == GameState::Running {
-                            tr("Waiting for guest")
+                            tr(Msg::RemoteWaitingGuest)
                         } else {
-                            tr("Waiting for game")
+                            tr(Msg::RemoteWaitingGame)
                         };
                         ui.label(format!("{label}  TCP {}", self.port));
-                        ui.label(tr(
-                            "Share your IP and key privately. The guest can control the game.",
-                        ));
-                        if ui.button(tr("Copy session key")).clicked() {
+                        ui.label(tr(Msg::RemotePrivacy));
+                        if ui.button(tr(Msg::RemoteCopyKey)).clicked() {
                             ctx.copy_text(self.key.clone());
                         }
                     } else {
-                        ui.label(tr("Connecting…"));
+                        ui.label(tr(Msg::RemoteConnecting));
                     }
-                    if ui.button(tr("Disconnect")).clicked() {
+                    if ui.button(tr(Msg::RemoteDisconnect)).clicked() {
                         self.stop();
                     }
                     return;
@@ -338,17 +337,15 @@ impl Remote {
                 let host = self.mode == Mode::Host;
                 if host {
                     if *state != GameState::Running {
-                        ui.label(tr("Start the game to accept a client."));
+                        ui.label(tr(Msg::RemoteStartGame));
                     }
-                    ui.label(tr(
-                        "Share your IP and key privately. The guest can control the game.",
-                    ));
+                    ui.label(tr(Msg::RemotePrivacy));
                 } else {
                     if *state == GameState::Running {
-                        ui.label(tr("Your local game will pause while connected."));
+                        ui.label(tr(Msg::RemoteLocalPause));
                     }
                     ui.horizontal(|ui| {
-                        ui.label(tr("Host IP"));
+                        ui.label(tr(Msg::RemoteHostIp));
                         if ui
                             .add(egui::TextEdit::singleline(&mut self.ip).hint_text("192.168.1.10"))
                             .changed()
@@ -358,7 +355,7 @@ impl Remote {
                     });
                 }
                 ui.horizontal(|ui| {
-                    ui.label(tr("TCP port"));
+                    ui.label(tr(Msg::RemotePort));
                     if ui
                         .add(egui::DragValue::new(&mut self.port).range(1..=65535))
                         .changed()
@@ -371,7 +368,7 @@ impl Remote {
                 } else {
                     let ready = self.probe.show(ui, self.address());
                     ui.horizontal(|ui| {
-                        ui.label(tr("Session key"));
+                        ui.label(tr(Msg::RemoteKey));
                         if ui
                             .add(egui::TextEdit::singleline(&mut self.key).password(true))
                             .changed()
@@ -382,9 +379,9 @@ impl Remote {
                     ready && !self.key.trim().is_empty()
                 };
                 let action = if host {
-                    tr("Host game")
+                    tr(Msg::RemoteHostGame)
                 } else {
-                    tr("Join game")
+                    tr(Msg::RemoteJoin)
                 };
                 if ui.add_enabled(enabled, egui::Button::new(action)).clicked()
                     && let Err(e) = self.start()

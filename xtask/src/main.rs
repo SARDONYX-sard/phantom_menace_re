@@ -427,6 +427,16 @@ fn main() {
 /// The game executable's binary name.
 const GAME_BIN: &str = "phantom_menace_re";
 
+fn install_locale(dir: &Path) -> Result<()> {
+    let locales = dir.join("locales");
+    std::fs::create_dir_all(&locales)?;
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/pmre_loader32/locales/ja.json"),
+        locales.join("ja.json"),
+    )?;
+    Ok(())
+}
+
 /// `cargo install-bin <dir> [--release] [cargo args...]`: builds the game
 /// executable and copies it into the requested directory.
 fn install_bin(args: &[String]) -> Result<()> {
@@ -443,6 +453,7 @@ fn install_bin(args: &[String]) -> Result<()> {
     std::fs::create_dir_all(&dir)?;
     let exe = build_game(cargo_args)?;
     std::fs::copy(&exe, dir.join("phantom_menace_re.exe"))?;
+    install_locale(&dir)?;
     if local_copy && let Some(destination) = local_config()?.and_then(|config| config.release_dir) {
         if !destination.is_absolute() {
             return Err("expected an absolute directory for release_dir in test_games.json".into());
@@ -450,6 +461,7 @@ fn install_bin(args: &[String]) -> Result<()> {
         std::fs::create_dir_all(&destination)?;
         let path = destination.join("phantom_menace_re.exe");
         std::fs::copy(&exe, &path).map_err(|e| format!("copy to {}: {e}", path.display()))?;
+        install_locale(&destination)?;
         eprintln!("Installed {}", path.display());
     }
     Ok(())

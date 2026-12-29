@@ -81,7 +81,85 @@ fn resources() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+// Generate a typed message for every leaf. Only the path determines its
+// Rust name, so editing English never changes the call sites.
+fn messages() {
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::fmt::Write;
+    fn collect(value: &serde_json::Value, path: &str, out: &mut BTreeMap<String, String>) {
+        match value {
+            serde_json::Value::Object(map) if !map.is_empty() => {
+                for (name, child) in map {
+                    assert!(
+                        name.starts_with(|c: char| c.is_ascii_lowercase())
+                            && name
+                                .bytes()
+                                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'),
+                        "invalid locale key {path}.{name}"
+                    );
+                    let id = if path.is_empty() {
+                        name.clone()
+                    } else {
+                        format!("{path}.{name}")
+                    };
+                    collect(child, &id, out);
+                }
+            }
+            serde_json::Value::String(text) if !path.is_empty() => {
+                out.insert(path.to_owned(), text.clone());
+            }
+            _ => panic!("expected a message or group at {path}"),
+        }
+    }
+    let load = |path: &str| {
+        println!("cargo:rerun-if-changed={path}");
+        let mut map = BTreeMap::new();
+        let tree =
+            serde_json::from_slice(&fs::read(path).expect("read locale")).expect("parse locale");
+        collect(&tree, "", &mut map);
+        map
+    };
+    let en = load("locales/en.json");
+    let mut names = BTreeSet::new();
+    let mut variants = String::new();
+    let mut all = String::new();
+    let mut values = String::new();
+    for (id, english) in &en {
+        let name: String = id
+            .split(['.', '_'])
+            .filter(|s| !s.is_empty())
+            .map(|s| {
+                let mut part = s.to_owned();
+                part[..1].make_ascii_uppercase();
+                part
+            })
+            .collect();
+        assert!(
+            names.insert(name.clone()),
+            "duplicate message variant {name}"
+        );
+        writeln!(variants, "{name},").unwrap();
+        writeln!(all, "Self::{name},").unwrap();
+        writeln!(values, "({id:?},{english:?}),").unwrap();
+    }
+    let generated = format!(
+        r#"
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Msg {{ {variants} }}
+        const MESSAGES: &[(&str,&str)] = &[{values}];
+        impl Msg {{
+            pub const ALL:&[Self]=&[{all}];
+            pub fn id(self)->&'static str {{ MESSAGES[self as usize].0 }}
+            pub fn english(self)->&'static str {{ MESSAGES[self as usize].1 }}
+        }}
+    "#
+    );
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    fs::write(out.join("messages.rs"), generated).expect("write message enum");
+}
+
 fn main() {
+    messages();
     let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     if os == "windows" {
         println!("cargo:rerun-if-changed=build.rs");

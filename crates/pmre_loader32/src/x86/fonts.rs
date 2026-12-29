@@ -6,6 +6,7 @@
 //! The loader runs the same DLL from the disc, writing into its cache
 //! directory; the files are made once and reused.
 
+use crate::x86::i18n::Msg;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -270,16 +271,10 @@ pub fn request(font: Font) {
         return;
     }
     if BUSY.swap(true, Ordering::Relaxed) {
-        set_status(Some(Text::new(
-            "Still making another font; choose again when it is done.",
-            &[],
-        )));
+        set_status(Some(Text::new(Msg::FontBusy, &[])));
         return;
     }
-    set_status(Some(Text::new(
-        "Making {} characters (about half a minute)...",
-        &[&font.describe()],
-    )));
+    set_status(Some(Text::new(Msg::FontPreparing, &[&font.describe()])));
     let spawned = std::thread::Builder::new()
         .name("fontmake".into())
         .spawn(move || {
@@ -291,7 +286,7 @@ pub fn request(font: Font) {
                 Err(e) => {
                     log!("system font: {}: {e}", font.describe());
                     set_status(Some(Text::new(
-                        "{} could not be made: {}",
+                        Msg::FontCreateError,
                         &[&font.describe(), &e],
                     )));
                 }
@@ -317,7 +312,10 @@ pub fn apply_pending() {
     };
     if let Err(e) = activate(cache, &font) {
         log!("system font: {e}");
-        set_status(Some(Text::new("{}: {}", &[&font.describe(), &e])));
+        set_status(Some(Text::new(
+            Msg::TranslationError,
+            &[&font.describe(), &e],
+        )));
         return;
     }
     match super::tweaks::reload_fonts() {
@@ -327,7 +325,99 @@ pub fn apply_pending() {
         }
         Err(e) => {
             log!("system font: reopening: {e}");
-            set_status(Some(Text::new("Could not switch the font: {}", &[&e])));
+            set_status(Some(Text::new(Msg::FontSwitchError, &[&e])));
+        }
+    }
+}
+
+// Read the face selected by Windows, including user-installed fonts.
+// GetFontData(0) begins at the selected face in a TTC. Keep the entire
+// collection because its table offsets are relative to the file start.
+pub fn subtitle_face(name: &str) -> Option<eframe::egui::FontData> {
+    use windows_sys::Win32::Graphics::Gdi::{
+        CreateCompatibleDC, CreateFontIndirectW, DeleteDC, DeleteObject, GetFontData, GetTextFaceW,
+        LOGFONTW, SHIFTJIS_CHARSET, SelectObject,
+    };
+    // SAFETY: the DC and font are private to this call. The previous
+    // selection is restored before deleting either handle. All buffers
+    // are sized for the exact lengths passed to GDI.
+    unsafe {
+        let mut query: LOGFONTW = std::mem::zeroed();
+        query.lfCharSet = SHIFTJIS_CHARSET;
+        query.lfHeight = -32;
+        if name.is_empty() || name.encode_utf16().count() >= query.lfFaceName.len() {
+            return None;
+        }
+        for (dst, c) in query.lfFaceName.iter_mut().zip(name.encode_utf16()) {
+            *dst = c;
+        }
+        let dc = CreateCompatibleDC(std::ptr::null_mut());
+        if dc.is_null() {
+            return None;
+        }
+        let font = CreateFontIndirectW(&query);
+        if font.is_null() {
+            DeleteDC(dc);
+            return None;
+        }
+        let previous = SelectObject(dc, font);
+        let result = (|| {
+            let mut actual = [0u16; 32];
+            if previous.is_null() || GetTextFaceW(dc, 32, actual.as_mut_ptr()) == 0 {
+                return None;
+            }
+            let n = actual.iter().position(|&c| c == 0).unwrap_or(actual.len());
+            if !String::from_utf16_lossy(&actual[..n]).eq_ignore_ascii_case(name) {
+                return None;
+            }
+            let size = |tag| GetFontData(dc, tag, 0, std::ptr::null_mut(), 0);
+            let ttc = u32::from_le_bytes(*b"ttcf");
+            let total = size(ttc);
+            let single = size(0);
+            let (tag, len) = if total == u32::MAX {
+                (0, single)
+            } else {
+                (ttc, total)
+            };
+            if !(12..=128 * 1024 * 1024).contains(&len) {
+                return None;
+            }
+            let mut bytes = vec![0u8; len as usize];
+            if GetFontData(dc, tag, 0, bytes.as_mut_ptr().cast(), len) != len {
+                return None;
+            }
+            let index = if tag == ttc {
+                let start = total.checked_sub(single)?;
+                let count = u32::from_be_bytes(bytes.get(8..12)?.try_into().ok()?);
+                let i = bytes
+                    .get(12..)?
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .take(count as usize)
+                    .position(|offset| *offset == start.to_be_bytes())?;
+                u32::try_from(i).ok()?
+            } else {
+                0
+            };
+            let mut data = eframe::egui::FontData::from_owned(bytes);
+            data.index = index;
+            Some(data)
+        })();
+        if !previous.is_null() {
+            SelectObject(dc, previous);
+        }
+        DeleteObject(font);
+        DeleteDC(dc);
+        result
+    }
+}
+
+#[test]
+fn selected_collection_face() {
+    for name in ["MS UI Gothic", "BIZ UDP明朝 Medium", "Meiryo UI"] {
+        if installed_faces().iter().any(|n| n == name) {
+            assert!(subtitle_face(name).is_some(), "{name}");
         }
     }
 }

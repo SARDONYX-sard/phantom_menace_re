@@ -1,6 +1,7 @@
 //! The eframe window: shows the game's frames, or its state and log while
 //! there is nothing to show yet.
 
+use crate::x86::i18n::Msg;
 use eframe::egui;
 
 use super::bridge::cheats::{GOD, JUMP, NOCLIP, set_switch};
@@ -28,6 +29,9 @@ pub struct LoaderApp {
     /// The GPU frame texture registered with egui: frame id, smooth, egui id.
     gpu_texture: Option<(u64, bool, egui::TextureId)>,
     show_settings: bool,
+    capture_key: Option<usize>,
+    keyboard_tab: bool,
+    preset_picker: super::gamepad::controls::PresetPicker,
     /// The game has the mouse: hidden, confined, motion goes to the game.
     mouse_captured: bool,
     /// Keys pressed for the mouse in menus, released at the given time.
@@ -56,9 +60,9 @@ enum Confirm {
 
 fn cheat_switches(ui: &mut egui::Ui) {
     for (name, flag) in [
-        ("God mode", &GOD),
-        ("Infinite jump", &JUMP),
-        ("Air noclip", &NOCLIP),
+        (Msg::CheatGod, &GOD),
+        (Msg::CheatInfiniteJump, &JUMP),
+        (Msg::CheatAirNoclip, &NOCLIP),
     ] {
         let mut on = flag.load(Relaxed);
         if ui.checkbox(&mut on, tr(name)).changed() {
@@ -71,7 +75,7 @@ fn filter_label(id: u32) -> String {
     match id {
         1 => "Scale2x".into(),
         7..=17 => format!("Lanczos3 {}×", id.saturating_sub(5)),
-        _ => tr("Off"),
+        _ => tr(Msg::DisplayOff),
     }
 }
 
@@ -99,9 +103,35 @@ fn resolutions(ui: &mut egui::Ui, s: &mut Settings) {
         });
 }
 
+fn cheat_guide(ui: &mut egui::Ui) {
+    ui.set_max_width(420.);
+    ui.small(tr(Msg::CheatHint));
+    for (name, help, code) in [
+        (Msg::CheatGod, Msg::CheatGodHelp, "god"),
+        (Msg::CheatInfiniteJump, Msg::CheatJumpHelp, "infjump"),
+        (Msg::CheatAirNoclip, Msg::CheatAirHelp, "noclip"),
+        (Msg::CheatGiveAll, Msg::CheatGrantHelp, "giveall"),
+        (Msg::CheatWeapons, Msg::CheatWeaponsHelp, "allweapons"),
+        (Msg::CheatItems, Msg::CheatItemsHelp, "allitems"),
+        (Msg::CheatHeal, Msg::CheatLimitHelp, "give me life"),
+    ] {
+        ui.horizontal(|ui| {
+            ui.strong(tr(name));
+            ui.code(code);
+        });
+        ui.label(tr(help));
+    }
+    ui.small(tr(Msg::CheatPages));
+}
 fn cheat_menu(ui: &mut egui::Ui, enabled: bool) {
     use super::bridge::cheats;
     cheat_switches(ui);
+    ui.collapsing(tr(Msg::CheatGuide), |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt("guide")
+            .max_height(165.)
+            .show(ui, cheat_guide);
+    });
     ui.separator();
     ui.add_enabled_ui(enabled && cheats::available(), |ui| {
         egui::ScrollArea::vertical()
@@ -110,7 +140,18 @@ fn cheat_menu(ui: &mut egui::Ui, enabled: bool) {
                 for (i, &(label, code)) in cheats::CODES.iter().enumerate() {
                     if ui
                         .selectable_label(false, tr(label))
-                        .on_hover_text(code)
+                        .on_hover_ui(|ui| {
+                            ui.code(code);
+                            if let Some(help) = match label {
+                                Msg::CheatGiveAll => Some(Msg::CheatGrantHelp),
+                                Msg::CheatItems => Some(Msg::CheatItemsHelp),
+                                Msg::CheatWeapons => Some(Msg::CheatWeaponsHelp),
+                                Msg::CheatHeal | Msg::CheatAmmo => Some(Msg::CheatLimitHelp),
+                                _ => None,
+                            } {
+                                ui.label(tr(help));
+                            }
+                        })
                         .clicked()
                     {
                         cheats::request(i);
@@ -124,7 +165,7 @@ fn cheat_menu(ui: &mut egui::Ui, enabled: bool) {
 fn quick_control(
     ui: &mut egui::Ui,
     label: String,
-    hint: &str,
+    hint: Msg,
     color: egui::Color32,
     show: impl FnOnce(&mut egui::Ui),
 ) {
@@ -167,17 +208,17 @@ impl LoaderApp {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let volume = if s.muted {
-                            tr("Mute")
+                            tr(Msg::AudioMute)
                         } else {
-                            format!("{} {}%", tr("Volume"), s.volume)
+                            format!("{} {}%", tr(Msg::SettingsVolume), s.volume)
                         };
                         quick_control(
                             ui,
                             volume,
-                            "Volume",
+                            Msg::SettingsVolume,
                             Color32::from_rgb(145, 205, 255),
                             |ui| {
-                                ui.checkbox(&mut s.muted, tr("Mute"));
+                                ui.checkbox(&mut s.muted, tr(Msg::AudioMute));
                                 if ui
                                     .add(egui::Slider::new(&mut s.volume, 0..=100).suffix("%"))
                                     .changed()
@@ -189,32 +230,32 @@ impl LoaderApp {
                         let fps = if running && s.show_fps {
                             format!("{:.0} fps", self.fps)
                         } else if s.fps60 {
-                            tr("60 fps")
+                            tr(Msg::GameFps60)
                         } else {
-                            tr("30 fps")
+                            tr(Msg::GameFps30)
                         };
                         quick_control(
                             ui,
                             fps,
-                            "Frame rate",
+                            Msg::GameFrameRate,
                             Color32::from_rgb(124, 220, 174),
                             |ui| {
                                 ui.horizontal(|ui| {
-                                    ui.selectable_value(&mut s.fps60, false, tr("30 fps"));
-                                    ui.selectable_value(&mut s.fps60, true, tr("60 fps"));
+                                    ui.selectable_value(&mut s.fps60, false, tr(Msg::GameFps30));
+                                    ui.selectable_value(&mut s.fps60, true, tr(Msg::GameFps60));
                                 });
                             },
                         );
                         if ui.available_width() > 320.0 {
                             let label = if s.texture_filter == 0 {
-                                tr("Texture scaling")
+                                tr(Msg::DisplayTextureFilter)
                             } else {
                                 filter_label(s.texture_filter)
                             };
                             quick_control(
                                 ui,
                                 label,
-                                "Texture scaling",
+                                Msg::DisplayTextureFilter,
                                 Color32::from_rgb(123, 213, 220),
                                 |ui| filters(ui, s),
                             );
@@ -230,7 +271,7 @@ impl LoaderApp {
                             quick_control(
                                 ui,
                                 label,
-                                "Internal resolution",
+                                Msg::DisplayInternalResolution,
                                 Color32::from_rgb(193, 167, 255),
                                 |ui| resolutions(ui, s),
                             );
@@ -238,33 +279,40 @@ impl LoaderApp {
                         let god = GOD.load(Relaxed);
                         let jump = JUMP.load(Relaxed);
                         let jump_label = if NOCLIP.load(Relaxed) {
-                            "Air noclip"
+                            Msg::CheatAirNoclip
                         } else {
-                            "Infinite jump"
+                            Msg::CheatInfiniteJump
                         };
                         let cheats = match (god, jump) {
-                            (true, true) => format!("{} · {}", tr("God mode"), tr(jump_label)),
-                            (true, false) => tr("God mode"),
+                            (true, true) => format!("{} · {}", tr(Msg::CheatGod), tr(jump_label)),
+                            (true, false) => tr(Msg::CheatGod),
                             (false, true) => tr(jump_label),
-                            _ => tr("Cheats"),
+                            _ => tr(Msg::CheatTitle),
                         };
                         let tint = if god || jump {
                             Color32::from_rgb(255, 202, 114)
                         } else {
                             ui.visuals().text_color()
                         };
-                        quick_control(ui, cheats, "Cheats", tint, |ui| {
+                        quick_control(ui, cheats, Msg::CheatTitle, tint, |ui| {
                             cheat_menu(ui, running && !self.remote.controlled())
                         });
                         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                             if ui.available_width() > 70.0 {
                                 let status = match state {
-                                    GameState::Idle => tr("no game"),
-                                    GameState::Preparing => tr("preparing"),
-                                    GameState::Running if present::paused() => tr("paused"),
-                                    GameState::Running => tr("running"),
-                                    GameState::Exited(code) => trf("exited (code {})", &[code]),
-                                    GameState::Failed(e) => trf("failed: {}", &[e]),
+                                    GameState::Idle => tr(Msg::StatusIdle),
+                                    GameState::Preparing => tr(Msg::StatusPreparing),
+                                    GameState::Running if present::paused() => {
+                                        tr(Msg::StatusPaused)
+                                    }
+                                    GameState::Running
+                                        if super::bridge::controller::LOCKED.load(Relaxed) =>
+                                    {
+                                        tr(Msg::ControlsLock)
+                                    }
+                                    GameState::Running => tr(Msg::StatusRunning),
+                                    GameState::Exited(code) => trf(Msg::StatusExited, &[code]),
+                                    GameState::Failed(e) => trf(Msg::StatusFailed, &[e]),
                                 };
                                 ui.add(egui::Label::new(status).truncate());
                             }
@@ -276,7 +324,7 @@ impl LoaderApp {
 
     pub fn new(cc: &eframe::CreationContext<'_>, settings: Settings, scripted: bool) -> Self {
         let text_asked = settings.font();
-        i18n::install_fonts(&cc.egui_ctx);
+        i18n::install_fonts(&cc.egui_ctx, settings.font_face.as_deref());
         i18n::set_language(&settings.language);
         present::set_repaint_context(cc.egui_ctx.clone());
         if let Some(rs) = &cc.wgpu_render_state {
@@ -303,6 +351,9 @@ impl LoaderApp {
             scripted,
             gpu_texture: None,
             show_settings: false,
+            capture_key: None,
+            keyboard_tab: false,
+            preset_picker: Default::default(),
             mouse_captured: false,
             menu_keys: Vec::new(),
             menu_wheel: 0.0,
@@ -364,7 +415,7 @@ impl LoaderApp {
     fn settings_window(&mut self, ctx: &egui::Context) {
         let mut open = true;
         let mut pick = false;
-        egui::Window::new(tr("Settings"))
+        egui::Window::new(tr(Msg::ToolbarSettings))
             .id(egui::Id::unique("settings-window"))
             .default_height(700.0)
             .vscroll(true)
@@ -381,55 +432,66 @@ impl LoaderApp {
                         .show(ui, |ui| add(ui));
                 };
 
-                ui.heading(tr("Game"));
+                let controls = egui::CollapsingHeader::new(tr(Msg::ControlsTitle))
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        super::gamepad::controls::settings(
+                            ui,
+                            &mut s.controls,
+                            &mut s.presets,
+                            &mut self.preset_picker,
+                            &mut self.capture_key,
+                            &mut self.keyboard_tab,
+                        );
+                    });
+                if controls.body_returned.is_none() {
+                    self.preset_picker.recording = None;
+                    self.capture_key = None;
+                }
+                ui.separator();
+                ui.heading(tr(Msg::GameTitle));
                 grid(ui, "game", &mut |ui| {
-                    ui.label(tr("Disc image"));
+                    ui.label(tr(Msg::GameDisc));
                     ui.horizontal(|ui| {
                         let shown = s
                             .iso
                             .as_ref()
-                            .map_or_else(|| tr("(none)"), |p| p.display().to_string());
+                            .map_or_else(|| tr(Msg::GameNone), |p| p.display().to_string());
                         ui.label(shown);
-                        if ui.button(tr("Change…")).clicked() {
+                        if ui.button(tr(Msg::GameChange)).clicked() {
                             pick = true;
                         }
                     });
                     ui.end_row();
 
-                    ui.label(tr("On startup"));
+                    ui.label(tr(Msg::GameStartup));
                     ui.horizontal(|ui| {
-                        ui.radio_value(&mut s.auto_start, true, tr("Start the game"));
-                        ui.radio_value(&mut s.auto_start, false, tr("Wait for Play"));
+                        ui.radio_value(&mut s.auto_start, true, tr(Msg::GameAutoStart));
+                        ui.radio_value(&mut s.auto_start, false, tr(Msg::GameManualStart));
                     });
                     ui.end_row();
 
-                    ui.label(tr("Frame rate"));
+                    ui.label(tr(Msg::GameFrameRate));
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
-                            ui.radio_value(&mut s.fps60, false, tr("30 fps"));
-                            ui.radio_value(&mut s.fps60, true, tr("60 fps"));
+                            ui.radio_value(&mut s.fps60, false, tr(Msg::GameFps30));
+                            ui.radio_value(&mut s.fps60, true, tr(Msg::GameFps60));
                         });
                         if s.fps60 {
-                            ui.small(tr(
-                                "The world still steps 32 times a second as at 30 fps and\n\
-                                 is drawn in between, so the game plays the same.",
-                            ));
+                            ui.small(tr(Msg::GameTimingHint));
                         }
                     });
                     ui.end_row();
 
-                    ui.label(tr("Text size"));
+                    ui.label(tr(Msg::GameTextSize));
                     ui.vertical(|ui| {
-                        ui.checkbox(
-                            &mut s.hd_subtitles,
-                            tr("High-resolution subtitles and dialogue choices"),
-                        );
+                        ui.checkbox(&mut s.hd_subtitles, tr(Msg::TextHdSubtitles));
                         ui.horizontal(|ui| {
                             for (height, label) in [
-                                (13, "Original"),
-                                (16, "Large"),
-                                (18, "Larger"),
-                                (20, "Largest"),
+                                (13, Msg::TextOriginal),
+                                (16, Msg::TextLarge),
+                                (18, Msg::TextLarger),
+                                (20, Msg::TextLargest),
                             ] {
                                 ui.radio_value(&mut s.text_height, height, tr(label));
                             }
@@ -437,7 +499,7 @@ impl LoaderApp {
                         let shown = s
                             .font_face
                             .clone()
-                            .unwrap_or_else(|| tr("Original (MS UI Gothic)"));
+                            .unwrap_or_else(|| tr(Msg::TextOriginalFont));
                         egui::ComboBox::from_id_salt("font-face")
                             .selected_text(shown)
                             .height(400.0)
@@ -445,20 +507,28 @@ impl LoaderApp {
                                 ui.selectable_value(
                                     &mut s.font_face,
                                     None,
-                                    tr("Original (MS UI Gothic)"),
+                                    tr(Msg::TextOriginalFont),
                                 );
                                 for face in super::fonts::installed_faces() {
-                                    ui.selectable_value(
-                                        &mut s.font_face,
-                                        Some(face.clone()),
-                                        face.as_str(),
-                                    );
+                                    if ui
+                                        .selectable_label(
+                                            s.font_face.as_ref() == Some(face),
+                                            face.as_str(),
+                                        )
+                                        .clicked()
+                                    {
+                                        s.font_face = Some(face.clone());
+                                    }
                                 }
                             });
-                        ui.small(tr(
-                            "Subtitles and menu text. A size or font is made once (about\n\
-                             half a minute); after that it switches at once.",
-                        ));
+                        if s.hd_subtitles {
+                            let id = egui::FontId::new(
+                                s.text_height as f32 * 1.35,
+                                egui::FontFamily::Name("subtitle".into()),
+                            );
+                            ui.label(egui::RichText::new(tr(Msg::TextPreview)).font(id));
+                        }
+                        ui.small(tr(Msg::TextFontHint));
                         let status = super::fonts::status();
                         if !status.is_empty() {
                             ui.small(status);
@@ -466,22 +536,21 @@ impl LoaderApp {
                     });
                     ui.end_row();
 
-                    ui.label(tr("Game text"));
+                    ui.label(tr(Msg::TextGameText));
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
-                            if ui.button(tr("Export text")).clicked()
+                            if ui.button(tr(Msg::TextExportText)).clicked()
                                 && let Some(data) = super::data_dir()
                             {
                                 super::translation::export(&data);
                             }
-                            if ui.button(tr("Open folder")).clicked()
+                            if ui.button(tr(Msg::TextOpenFolder)).clicked()
                                 && let Some(data) = super::data_dir()
                             {
                                 let _ = std::process::Command::new("explorer").arg(&data).spawn();
                             }
                         });
-                        ui.small(tr("Edit translation.json in the data folder (UTF-8); it\n\
-                             replaces the game's lines the next time the game starts."));
+                        ui.small(tr(Msg::TextTranslationHint));
                         let status = super::translation::status();
                         if !status.is_empty() {
                             ui.small(status);
@@ -489,42 +558,25 @@ impl LoaderApp {
                     });
                     ui.end_row();
 
-                    ui.label(tr("Cheats"));
+                    ui.label(tr(Msg::CheatTitle));
                     ui.vertical(|ui| {
                         ui.horizontal(cheat_switches);
-                        if ui.button(tr("Open cheat list")).clicked()
-                            && let Some(data) = super::data_dir()
-                        {
-                            let list = data.join("cache").join("cheats.txt");
-                            if std::fs::create_dir_all(data.join("cache"))
-                                .and_then(|()| {
-                                    std::fs::write(&list, include_bytes!("../../dist/cheats.txt"))
-                                })
-                                .is_ok()
-                            {
-                                let _ = std::process::Command::new("explorer").arg(list).spawn();
-                            }
-                        }
-                        ui.small(tr(
-                            "Backspace opens cheats. Use ↑/↓ for history and Enter to submit.",
-                        ));
+                        ui.collapsing(tr(Msg::CheatGuide), cheat_guide);
                     });
                     ui.end_row();
 
-                    ui.label(tr("Game resolution"));
+                    ui.label(tr(Msg::DisplayResolution));
                     ui.vertical(|ui| {
                         egui::ComboBox::from_id_salt("game-resolution")
-                            .selected_text(
-                                s.game_resolution.map_or_else(
-                                    || tr("As in OBI.INI"),
-                                    |(w, h)| format!("{w}x{h}"),
-                                ),
-                            )
+                            .selected_text(s.game_resolution.map_or_else(
+                                || tr(Msg::DisplayNativeResolution),
+                                |(w, h)| format!("{w}x{h}"),
+                            ))
                             .show_ui(ui, |ui| {
                                 ui.selectable_value(
                                     &mut s.game_resolution,
                                     None,
-                                    tr("As in OBI.INI"),
+                                    tr(Msg::DisplayNativeResolution),
                                 );
                                 for res in settings::RESOLUTIONS {
                                     ui.selectable_value(
@@ -534,59 +586,52 @@ impl LoaderApp {
                                     );
                                 }
                             });
-                        ui.small(tr(
-                            "Menus and subtitles keep their pixel size, so a higher\n\
-                             resolution makes them smaller. For sharp 3D with full-size\n\
-                             menus, use 640x480 and raise Internal resolution instead.\n\
-                             Applies the next time the game starts.",
-                        ));
+                        ui.small(tr(Msg::DisplayResolutionHint));
                     });
                     ui.end_row();
                 });
 
                 ui.separator();
-                ui.heading(tr("Display"));
+                ui.heading(tr(Msg::DisplayTitle));
                 grid(ui, "display", &mut |ui| {
-                    ui.label(tr("Internal resolution"));
+                    ui.label(tr(Msg::DisplayInternalResolution));
                     egui::ComboBox::from_id_salt("internal-resolution")
                         .selected_text(format!("{}×", s.render_scale))
                         .show_ui(ui, |ui| resolutions(ui, s));
                     ui.end_row();
                     ui.label("");
-                    ui.small(tr(
-                        "3D detail as a multiple of the game resolution; menus stay full size.",
-                    ));
+                    ui.small(tr(Msg::DisplayScaleHint));
                     ui.end_row();
 
-                    ui.label(tr("Texture scaling"));
+                    ui.label(tr(Msg::DisplayTextureFilter));
                     egui::ComboBox::from_id_salt("texture-filter")
                         .selected_text(filter_label(s.texture_filter))
                         .show_ui(ui, |ui| filters(ui, s));
                     ui.end_row();
-                    ui.label(tr("Scaling"));
+                    ui.label(tr(Msg::DisplayScaling));
                     ui.horizontal(|ui| {
-                        ui.radio_value(&mut s.smooth, true, tr("Smooth"));
-                        ui.radio_value(&mut s.smooth, false, tr("Sharp"));
+                        ui.radio_value(&mut s.smooth, true, tr(Msg::DisplaySmooth));
+                        ui.radio_value(&mut s.smooth, false, tr(Msg::DisplaySharp));
                     });
                     ui.end_row();
 
-                    ui.label(tr("Aspect ratio"));
+                    ui.label(tr(Msg::DisplayAspect));
                     ui.horizontal(|ui| {
-                        ui.radio_value(&mut s.keep_aspect, true, tr("Keep"));
-                        ui.radio_value(&mut s.keep_aspect, false, tr("Stretch"));
+                        ui.radio_value(&mut s.keep_aspect, true, tr(Msg::DisplayKeep));
+                        ui.radio_value(&mut s.keep_aspect, false, tr(Msg::DisplayStretch));
                     });
                     ui.end_row();
 
-                    ui.label(tr("Frame counter"));
-                    ui.checkbox(&mut s.show_fps, tr("Show"));
+                    ui.label(tr(Msg::DisplayFpsCounter));
+                    ui.checkbox(&mut s.show_fps, tr(Msg::DisplayShow));
                     ui.end_row();
 
-                    ui.label(tr("Language"));
+                    ui.label(tr(Msg::LocaleLanguage));
                     ui.vertical(|ui| {
-                        let system = trf("System ({})", &[&i18n::system_locale()]);
+                        let system = trf(Msg::LocaleSystem, &[&i18n::system_locale()]);
                         let name = |language: &str| match language {
                             i18n::SYSTEM => system.clone(),
-                            i18n::ENGLISH => tr("English"),
+                            i18n::ENGLISH => tr(Msg::LocaleEnglish),
                             other => format!("{other}.json"),
                         };
                         ui.horizontal(|ui| {
@@ -605,23 +650,19 @@ impl LoaderApp {
                                         ui.selectable_value(&mut s.language, language, label);
                                     }
                                 });
-                            if ui.button(tr("Create custom.json")).clicked()
+                            if ui.button(tr(Msg::LocaleCreateCustom)).clicked()
                                 && i18n::create_custom().is_some()
                             {
                                 s.language = i18n::CUSTOM.to_owned();
                             }
-                            if ui.button(tr("Open locales folder")).clicked()
+                            if ui.button(tr(Msg::LocaleOpenFolder)).clicked()
                                 && let Some(dir) = i18n::locales_dir()
                             {
                                 let _ = std::fs::create_dir_all(&dir);
                                 let _ = std::process::Command::new("explorer").arg(dir).spawn();
                             }
                         });
-                        ui.small(tr(
-                            "English is built in. Other languages come from locales/*.json\n\
-                             beside the executable; Create custom.json writes every English\n\
-                             text into locales/custom.json to translate.",
-                        ));
+                        ui.small(tr(Msg::LocaleHint));
                         let status = i18n::status();
                         if !status.is_empty() {
                             ui.small(status);
@@ -631,11 +672,11 @@ impl LoaderApp {
                 });
 
                 ui.separator();
-                ui.heading(tr("Sound"));
+                ui.heading(tr(Msg::SettingsSound));
                 grid(ui, "sound", &mut |ui| {
-                    ui.label(tr("Volume"));
+                    ui.label(tr(Msg::SettingsVolume));
                     ui.horizontal(|ui| {
-                        ui.checkbox(&mut s.muted, tr("Mute"));
+                        ui.checkbox(&mut s.muted, tr(Msg::AudioMute));
                         ui.add_enabled(
                             !s.muted,
                             egui::Slider::new(&mut s.volume, 0..=100).suffix("%"),
@@ -645,13 +686,9 @@ impl LoaderApp {
                 });
 
                 ui.separator();
-                ui.heading(tr("Mouse"));
-                ui.label(tr(
-                    "Click the game to give it the mouse; Ctrl+Alt gives it back.",
-                ));
-                ui.small(tr(
-                    "In play the mouse aims and turns; in menus it moves the game's own arrow.",
-                ));
+                ui.heading(tr(Msg::SettingsMouse));
+                ui.label(tr(Msg::SettingsCaptureHint));
+                ui.small(tr(Msg::SettingsMouseHint));
             });
         if pick && let Some(iso) = self.pick_iso() {
             self.open(iso);
@@ -859,11 +896,9 @@ impl LoaderApp {
     /// Lets the user pick a disc image; returns it once chosen.
     fn pick_iso(&self) -> Option<std::path::PathBuf> {
         let mut dialog = rfd::FileDialog::new()
-            .set_title(tr(
-                "Choose the Star Wars Episode I: The Phantom Menace disc image",
-            ))
-            .add_filter(tr("Disc image (*.iso)"), &["iso", "ISO"])
-            .add_filter(tr("All files"), &["*"]);
+            .set_title(tr(Msg::StartPickerTitle))
+            .add_filter(tr(Msg::StartIsoFilter), &["iso", "ISO"])
+            .add_filter(tr(Msg::StartAllFiles), &["*"]);
         if let Some(dir) = self
             .settings
             .iso
@@ -897,7 +932,7 @@ impl LoaderApp {
             Some([pos.x, pos.y, size.x, size.y])
         });
         if let Err(e) = super::relaunch(iso, window) {
-            self.error = Some(trf("cannot restart: {}", &[&e]));
+            self.error = Some(trf(Msg::StartRestartError, &[&e]));
         }
     }
 
@@ -907,24 +942,24 @@ impl LoaderApp {
             return;
         };
         let question = match confirm {
-            Confirm::Reset => tr("Restart the game?"),
-            Confirm::Stop => tr("Stop the game?"),
-            Confirm::Open(_) => tr("Stop the game and start the new disc image?"),
+            Confirm::Reset => tr(Msg::DialogRestart),
+            Confirm::Stop => tr(Msg::DialogStop),
+            Confirm::Open(_) => tr(Msg::DialogReplace),
         };
         let mut answer = None;
-        egui::Window::new(tr("Confirm"))
+        egui::Window::new(tr(Msg::DialogConfirm))
             .id(egui::Id::unique("confirm-window"))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
                 ui.label(question);
-                ui.small(tr("Progress since the last save is lost."));
+                ui.small(tr(Msg::DialogLoseProgress));
                 ui.horizontal(|ui| {
-                    if ui.button(tr("OK")).clicked() {
+                    if ui.button(tr(Msg::DialogOk)).clicked() {
                         answer = Some(true);
                     }
-                    if ui.button(tr("Cancel")).clicked() {
+                    if ui.button(tr(Msg::DialogCancel)).clicked() {
                         answer = Some(false);
                     }
                 });
@@ -946,7 +981,7 @@ impl LoaderApp {
 
     /// Play/Pause/Reset/Stop and the disc image, left of the status.
     fn controls(&mut self, ui: &mut egui::Ui, state: &GameState) {
-        if ui.button(tr("Open ISO…")).clicked()
+        if ui.button(tr(Msg::ToolbarOpenIso)).clicked()
             && let Some(iso) = self.pick_iso()
         {
             self.open(iso);
@@ -954,7 +989,7 @@ impl LoaderApp {
         if !super::started() {
             let iso = self.settings.iso.clone();
             if ui
-                .add_enabled(iso.is_some(), egui::Button::new(tr("Play")))
+                .add_enabled(iso.is_some(), egui::Button::new(tr(Msg::ToolbarPlay)))
                 .clicked()
                 && let Some(iso) = iso
             {
@@ -964,14 +999,18 @@ impl LoaderApp {
         }
         let running = *state == GameState::Running;
         let paused = present::paused();
-        let label = if paused { tr("Resume") } else { tr("Pause") };
+        let label = if paused {
+            tr(Msg::ToolbarResume)
+        } else {
+            tr(Msg::ToolbarPause)
+        };
         if ui.add_enabled(running, egui::Button::new(label)).clicked() {
             present::set_paused(!paused);
         }
-        if ui.button(tr("Reset")).clicked() {
+        if ui.button(tr(Msg::ToolbarReset)).clicked() {
             self.confirm = Some(Confirm::Reset);
         }
-        if ui.button(tr("Stop")).clicked() {
+        if ui.button(tr(Msg::ToolbarStop)).clicked() {
             self.confirm = Some(Confirm::Stop);
         }
     }
@@ -980,26 +1019,23 @@ impl LoaderApp {
     fn start_screen(&mut self, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
             ui.add_space(ui.available_height() / 3.0);
-            ui.heading(
-                egui::RichText::new(tr("Star Wars Episode I: The Phantom Menace"))
-                    .color(egui::Color32::WHITE),
-            );
+            ui.heading(egui::RichText::new(tr(Msg::StartTitle)).color(egui::Color32::WHITE));
             ui.add_space(12.0);
             match &self.settings.iso {
-                Some(iso) => ui.label(trf("Disc image: {}", &[&iso.display()])),
-                None => ui.label(tr("Choose the game's disc image (.iso) to start.")),
+                Some(iso) => ui.label(trf(Msg::StartDiscPath, &[&iso.display()])),
+                None => ui.label(tr(Msg::StartDiscHint)),
             };
             ui.add_space(12.0);
             if let Some(iso) = self.settings.iso.clone()
                 && ui
-                    .add(egui::Button::new(tr("Play")).min_size(egui::vec2(160.0, 32.0)))
+                    .add(egui::Button::new(tr(Msg::ToolbarPlay)).min_size(egui::vec2(160.0, 32.0)))
                     .clicked()
             {
                 super::launch(iso);
             }
             ui.add_space(6.0);
             if ui
-                .add(egui::Button::new(tr("Choose ISO…")).min_size(egui::vec2(160.0, 24.0)))
+                .add(egui::Button::new(tr(Msg::StartChooseIso)).min_size(egui::vec2(160.0, 24.0)))
                 .clicked()
                 && let Some(iso) = self.pick_iso()
             {
@@ -1063,11 +1099,18 @@ impl eframe::App for LoaderApp {
         // Remote video only carries the game framebuffer.
         super::bridge::subtitles::enable(self.settings.hd_subtitles && !controlled && !guest);
         let focused = ctx.input(|i| i.focused) && !self.remote.open && !controlled;
+        if !self.show_settings {
+            self.capture_key = None;
+            self.preset_picker.recording = None;
+        }
+        let focused = focused && !self.show_settings;
         self.update_mouse_capture(&ctx, focused);
         if !self.scripted && !controlled && !guest {
             super::input::feed(&ctx, focused, self.mouse_captured, false);
         }
-        super::gamepad::set_active(focused && !self.scripted && !guest);
+        super::gamepad::controls::configure(self.settings.controls);
+        super::gamepad::set_active(focused && !self.scripted && !guest && !self.show_settings);
+        super::input::poll_pad();
         self.window_screenshots(&ctx);
         let (since, first) = self.fps_window;
         let elapsed = since.elapsed().as_secs_f64();
@@ -1081,30 +1124,32 @@ impl eframe::App for LoaderApp {
             ui.horizontal(|ui| {
                 if guest {
                     self.remote.button(ui);
-                    ui.menu_button(tr("Scaling"), |ui| {
-                        ui.radio_value(&mut self.settings.smooth, true, tr("Smooth"));
-                        ui.radio_value(&mut self.settings.smooth, false, tr("Sharp"));
+                    ui.menu_button(tr(Msg::DisplayScaling), |ui| {
+                        ui.radio_value(&mut self.settings.smooth, true, tr(Msg::DisplaySmooth));
+                        ui.radio_value(&mut self.settings.smooth, false, tr(Msg::DisplaySharp));
                         ui.separator();
-                        ui.label(tr("Aspect ratio"));
-                        ui.radio_value(&mut self.settings.keep_aspect, true, tr("Keep"));
-                        ui.radio_value(&mut self.settings.keep_aspect, false, tr("Stretch"));
+                        ui.label(tr(Msg::DisplayAspect));
+                        ui.radio_value(&mut self.settings.keep_aspect, true, tr(Msg::DisplayKeep));
+                        ui.radio_value(
+                            &mut self.settings.keep_aspect,
+                            false,
+                            tr(Msg::DisplayStretch),
+                        );
                     });
                     if self.mouse_captured {
-                        ui.label(tr("Mouse captured: Ctrl+Alt to release"));
+                        ui.label(tr(Msg::StatusCaptured));
                     } else if self.remote.mouse_mode() == 1 {
-                        ui.label(tr(
-                            "Click the game to give it the mouse; Ctrl+Alt gives it back.",
-                        ));
+                        ui.label(tr(Msg::SettingsCaptureHint));
                     }
                     return;
                 }
                 self.controls(ui, &state);
                 if self.mouse_captured {
                     ui.separator();
-                    ui.label(tr("Mouse captured: Ctrl+Alt to release"));
+                    ui.label(tr(Msg::StatusCaptured));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.toggle_value(&mut self.show_settings, tr("Settings"));
+                    ui.toggle_value(&mut self.show_settings, tr(Msg::ToolbarSettings));
                     if !self.scripted {
                         self.remote.button(ui);
                     }
@@ -1173,7 +1218,7 @@ impl eframe::App for LoaderApp {
                                 )
                             })
                             .inner;
-                        if !guest {
+                        if !guest && super::tweaks::menu_pointer_origin().is_none() {
                             let rect = egui::Rect::from_center_size(response.rect.center(), shown);
                             self.subtitles.paint(
                                 &ui.painter_at(rect),
@@ -1217,7 +1262,7 @@ impl eframe::App for LoaderApp {
                         }
                     }
                     None if guest => {
-                        ui.centered_and_justified(|ui| ui.label(tr("Waiting for video…")));
+                        ui.centered_and_justified(|ui| ui.label(tr(Msg::RemoteWaitingVideo)));
                     }
                     None if state == GameState::Idle => self.start_screen(ui),
                     None => {
@@ -1248,6 +1293,14 @@ impl eframe::App for LoaderApp {
         self.remote.send_input(focused);
 
         self.sync_cheats();
+        // egui activates new fonts on the next pass. Refresh after painting
+        // so all cached subtitle layouts switch at the same time.
+        if self.settings.font_face != self.saved.font_face {
+            i18n::change_subtitle_face(&ctx, self.settings.font_face.as_deref());
+            if self.scripted {
+                self.saved.font_face.clone_from(&self.settings.font_face);
+            }
+        }
         // Whatever changed this frame (the settings window, the start
         // screen, the status bar) is written once it differs from the file.
         if self.settings != self.saved && !self.scripted {

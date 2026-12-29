@@ -20,8 +20,11 @@ warning.
 
 - **Graphics**: game resolution, internal 3D resolution, scaling and aspect ratio
 - **60 fps**: the game still runs at its original speed; frames are drawn in between
-- **Text** controls the size and font of game text. High-resolution subtitles and dialogue choices use the Japanese UI font at display resolution, with the selected answer in gold. Disable this option to use the game's bitmap font for dialogue. Remote play uses the original text renderer so the video stream includes dialogue.
+- **Text** controls the size and font of game text. High-resolution subtitles and dialogue choices use the selected Windows font at display resolution, with the selected answer in gold. A preview shows the font in Settings. The Japanese UI font supplies missing glyphs. Remote play uses the original text renderer so the video stream includes dialogue.
 - **Input**: mouse and game controllers (Ctrl+Alt releases the mouse)
+- **Presets** in Settings → Controls save both layouts, camera sensitivity and vertical inversion. Enter a name and click **Save**. Choose a name under **Saved** and click **Load** to apply it. Editing a loaded layout leaves the preset unchanged until you choose **Overwrite**.
+- **Controller recording** lets you click the binding beside an action, hold one or more buttons together and release to save. Use **+** for another binding, right-click to clear one or press Esc to cancel. Each action supports multiple individual buttons and one chord. The D-pad is bindable during play. Menus keep their navigation controls.
+- **Settings → Controls** overrides gameplay bindings by default. Switch it off to use the game's own keyboard and controller settings. On the Keyboard tab, click a binding and press the replacement key. Assigning a key already in use swaps the two bindings. On the Controller tab, press a button to highlight its row, remap any of the 12 buttons including R3, adjust camera sensitivity or invert vertical look. The left stick moves relative to the camera, the right stick orbits, and R3 or Q toggles target lock.
 - **Translation**: export the game's text, edit `translation.json`, and it replaces the lines at the next start
 - **Remote play**: play from another PC over an encrypted connection. The guest can control the game, so give the
   session key only to people you trust
@@ -39,7 +42,8 @@ warning.
   Use `giveall` to refill the current character's weapons, ammunition and all 34 inventory items.
   `allweapons` and `allitems` refill them separately. All three commands are repeatable
   and leave the original cheat allowance intact. Lightsabers are restricted to Jedi.
-  Press Esc and use Page Up / Page Down to browse the inventory. Quest items can change
+  Ammunition refills to 9,999. Press Esc and use Page Up / Page Down (LB / RB with modern controls)
+  to browse the item and weapon pages. Quest items can change
   story progression, so consider using a separate save slot.
 - **Status bar**: press Ctrl+Alt to release the mouse. Click a control at the bottom to
   adjust volume, mute, switch between 30 and 60 fps, or change texture scaling.
@@ -96,9 +100,8 @@ cargo release
 ./target/release/phantom_menace_re.exe
 ```
 
-Only `phantom_menace_re.exe` needs to be copied. It includes the cheat list and
-Japanese translation. Opening the cheat list writes it to `pmre_data/cache`.
-Settings and saves stay in `pmre_data` beside the executable. Put custom translations in `locales`.
+The executable runs on its own with English as the default interface language. For Japanese, keep `locales/ja.json` next to the executable. Open **How to use cheats** in Settings or the status bar cheat menu for instructions.
+Settings and saves stay in `pmre_data` beside the executable. Put custom interface translations in `locales`. Keep the nested keys and translate only the values. The build generates a Rust enum from `crates/pmre_loader32/locales/en.json`. Tests check that the external Japanese file has matching keys and placeholders. The game dialogue files use their own IDs.
 
 The original WMAIN.EXE and its DLLs use 32-bit pointers and callbacks. The Rust driver runs
 in that same x86 process, so the campaign, timers, renderer and input can share game state

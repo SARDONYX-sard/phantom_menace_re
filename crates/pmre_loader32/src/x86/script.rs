@@ -15,6 +15,8 @@
 //! 47   settings           # open the settings window
 //! 47.5 cheat give me life # submit a status-bar cheat in play
 //! 48   mouse 40 -20       # relative mouse motion
+//! 48.1 pad 0 0 0 0 512   # signed LX LY RX RY, then button mask (R3)
+//! 48.2 pad 0 0 0 0 0     # release the controller
 //! 49   click              # left button (`click 1`: right; optional hold ms)
 //! 49.2 point 320 240      # window mouse message at game pixel (x, y)
 //! 49.3 tap 320 240        # window left click at game pixel (x, y)
@@ -58,6 +60,7 @@ pub fn take_gui_request() -> Option<PathBuf> {
 }
 
 enum Action {
+    Pad([i16; 4], u16),
     KeyState(u8, bool),
     Key {
         dik: u8,
@@ -165,6 +168,22 @@ fn parse(text: &str) -> Result<Vec<Step>, String> {
                     .position(|(_, value)| value.split_whitespace().eq(words.clone()))
                     .ok_or_else(|| err("unknown cheat"))?;
                 Action::Cheat(index)
+            }
+            Some("pad") => {
+                let mut axes = [0i16; 4];
+                for axis in &mut axes {
+                    *axis = words
+                        .next()
+                        .and_then(|v| v.parse().ok())
+                        .ok_or_else(|| err("pad needs LX LY RX RY buttons"))?;
+                }
+                Action::Pad(
+                    axes,
+                    words
+                        .next()
+                        .and_then(|v| v.parse().ok())
+                        .ok_or_else(|| err("bad button mask"))?,
+                )
             }
             Some("mouse") => {
                 let mut delta = || {
@@ -330,6 +349,7 @@ pub fn start(path: &Path) -> Result<(), String> {
                         present::wake_window();
                     }
                     Action::Mouse { dx, dy } => input::inject_mouse_motion(dx, dy),
+                    Action::Pad(axes, buttons) => super::gamepad::controls::script(axes, buttons),
                     Action::Click { button, hold } => {
                         input::inject_mouse_button(button, true);
                         std::thread::sleep(hold);

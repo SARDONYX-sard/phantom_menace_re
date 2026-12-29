@@ -10,10 +10,12 @@ use std::{
 };
 
 static FONT: AtomicBool = AtomicBool::new(false);
+static GENERATION: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 static ENABLED: AtomicBool = AtomicBool::new(false);
 
-pub fn font_ready() {
-    FONT.store(true, Ordering::Relaxed);
+pub fn font_changed(available: bool) {
+    FONT.store(available, Ordering::Relaxed);
+    GENERATION.fetch_add(1, Ordering::Relaxed);
 }
 pub fn enable(value: bool) {
     ENABLED.store(value && FONT.load(Ordering::Relaxed), Ordering::Relaxed);
@@ -26,7 +28,7 @@ struct Line {
     x: f32,
     y: f32,
     selected: bool,
-    layout: Option<([f32; 3], Arc<egui::Galley>)>,
+    layout: Option<([f32; 3], u32, Arc<egui::Galley>)>,
 }
 
 #[derive(Default)]
@@ -101,6 +103,11 @@ pub(super) extern "C" fn foreground(text: u32, x: u32, y: u32) -> u32 {
     0
 }
 
+pub(super) fn clear() {
+    NEXT.with_borrow_mut(|next| next.used = 0);
+    publish();
+}
+
 pub fn publish() {
     NEXT.with_borrow_mut(|next| {
         let mut current = DISPLAY.lock().unwrap_or_else(|e| e.into_inner());
@@ -144,6 +151,7 @@ impl Frame {
                 );
             }
         }
+        let generation = GENERATION.load(Ordering::Relaxed);
         for line in lines {
             let x = rect.left() + line.x * sx;
             let y = rect.top() + line.y * sy;
@@ -154,15 +162,16 @@ impl Frame {
             };
             let limit = (right - x - 4. * sx).max(1.);
             let key = [size, limit, painter.ctx().pixels_per_point()];
-            let galley = if let Some((k, g)) = &line.layout
+            let galley = if let Some((k, revision, g)) = &line.layout
                 && *k == key
+                && *revision == generation
             {
                 Arc::clone(g)
             } else {
                 let layout = |size| {
                     painter.layout_no_wrap(
                         line.text.clone(),
-                        egui::FontId::proportional(size),
+                        egui::FontId::new(size, egui::FontFamily::Name("subtitle".into())),
                         Color32::WHITE,
                     )
                 };
@@ -170,7 +179,7 @@ impl Frame {
                 if g.size().x > limit {
                     g = layout(size * limit / g.size().x);
                 }
-                line.layout = Some((key, Arc::clone(&g)));
+                line.layout = Some((key, generation, Arc::clone(&g)));
                 g
             };
             painter.galley_with_override_text_color(

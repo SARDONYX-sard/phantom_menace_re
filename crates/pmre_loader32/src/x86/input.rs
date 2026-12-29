@@ -29,6 +29,7 @@ pub enum Device {
 struct State {
     client: bool,
     keys: [bool; 256],
+    pad_keys: [u8; 256],
     buttons: [bool; 8],
     /// A complete click may fit between two remote snapshots.
     pressed: [bool; 8],
@@ -45,6 +46,7 @@ const fn empty_state(client: bool) -> State {
     State {
         client,
         keys: [false; 256],
+        pad_keys: [0; 256],
         buttons: [false; 8],
         pressed: [false; 8],
         motion: [0; 3],
@@ -162,16 +164,40 @@ impl State {
         let slot = &mut self.keys[usize::from(dik)];
         if *slot != down {
             *slot = down;
-            if !self.client {
-                super::window::post_key(dik, down);
+            if self.pad_keys[usize::from(dik)] == 0 {
+                self.key_event(dik, down);
             }
-            self.push(
-                Device::Keyboard,
-                u32::from(dik),
-                if down { 0x80 } else { 0 },
-            );
         }
     }
+
+    fn key_event(&mut self, dik: u8, down: bool) {
+        if !self.client {
+            super::window::post_key(dik, down);
+        }
+        self.push(
+            Device::Keyboard,
+            u32::from(dik),
+            if down { 0x80 } else { 0 },
+        );
+    }
+}
+
+// Preserve the union of physical and emulated keys for both buffered
+// DirectInput and the game's window message handler.
+pub fn poll_pad() {
+    let mut keys = [0; 256];
+    super::gamepad::controls::keyboard(&mut keys);
+    let mut state = lock();
+    if state.pad_keys == keys {
+        return;
+    }
+    for dik in 0..=255u8 {
+        let i = usize::from(dik);
+        if state.pad_keys[i] != keys[i] && !state.keys[i] {
+            state.key_event(dik, keys[i] != 0);
+        }
+    }
+    state.pad_keys = keys;
 }
 
 /// Presses or releases a key from an automation script.
@@ -211,9 +237,22 @@ pub fn remote(keys: &[u8], buttons: [bool; 8], motion: [i32; 3]) {
     state.mouse_motion(x, y, z);
 }
 
+pub fn key_down(key: u8) -> bool {
+    let state = lock();
+    let index = usize::from(key);
+    state.keys[index] || state.pad_keys[index] != 0
+}
+
 /// The keyboard as `GetDeviceState` reports it: 0x80 for keys held down.
 pub fn keyboard_state() -> [u8; 256] {
-    lock().keys.map(|down| if down { 0x80 } else { 0 })
+    let state = lock();
+    std::array::from_fn(|i| {
+        if state.keys[i] {
+            128
+        } else {
+            state.pad_keys[i]
+        }
+    })
 }
 
 /// Mouse motion since the previous call, and the buttons held down.
@@ -355,7 +394,7 @@ const DIK_LSHIFT: u8 = 0x2A;
 const DIK_LMENU: u8 = 0x38;
 
 /// DirectInput scan code of a key (US layout positions).
-fn dik_for(key: egui::Key) -> Option<u8> {
+pub(super) fn dik_for(key: egui::Key) -> Option<u8> {
     use egui::Key as K;
     Some(match key {
         K::Escape => 0x01,

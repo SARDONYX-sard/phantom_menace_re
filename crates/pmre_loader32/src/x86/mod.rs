@@ -217,6 +217,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     log!("data directory (saves, settings, logs): {}", data.display());
     log_dep_policy();
     let settings = settings::load(&data);
+    gamepad::controls::configure(settings.controls);
     // Restore both switches before autostart can run the first game tick.
     bridge::cheats::GOD.store(settings.god_mode, std::sync::atomic::Ordering::Relaxed);
     bridge::cheats::set_switch(&bridge::cheats::JUMP, settings.infinite_jump);

@@ -13,15 +13,15 @@ pub(super) fn current() -> Option<u32> {
 // IDs 8 and 12 are unused bubble placeholders. The saber requires a Jedi model.
 const WEAPONS: [(u32, u32); 10] = [
     (1, 1),
-    (2, 500),
-    (3, 500),
-    (4, 5),
-    (5, 1),
-    (6, 10),
-    (7, 10),
+    (2, 9999),
+    (3, 9999),
+    (4, 9999),
+    (5, 9999),
+    (6, 9999),
+    (7, 9999),
     (9, 1),
-    (10, 400),
-    (11, 400),
+    (10, 9999),
+    (11, 9999),
 ];
 const ITEMS: u64 = (1 << 34) - 1;
 const SLOTS: u32 = 16;
@@ -103,6 +103,7 @@ thread_local! {
 // The native loop scans 34 bits but has storage for only 16 menu records.
 // These calls bracket just that loop (no game update occurs in between).
 pub(super) extern "C" fn before_list(arg: u32) -> u32 {
+    super::subtitles::clear();
     let result = invoke!(0x4465a4, arg);
     let owned = items();
     PAGE.set(0);
@@ -131,11 +132,9 @@ fn browse() {
     if pages <= 1 {
         return;
     }
-    let keys = input::keyboard_state();
-    let (prev, next) = (keys[0xc9] != 0, keys[0xd1] != 0);
-    if HELD.replace(prev || next) || prev == next {
+    let Some(next) = page_press() else {
         return;
-    }
+    };
     let page = if next {
         PAGE.get().wrapping_add(1).checked_rem(pages).unwrap_or(0)
     } else {
@@ -159,6 +158,91 @@ fn browse() {
         "inventory: displaying page {} of {pages}",
         page.saturating_add(1)
     );
+}
+
+fn page_press() -> Option<bool> {
+    let keys = input::keyboard_state();
+    let (prev, next) = (keys[0xc9] != 0, keys[0xd1] != 0);
+    (!HELD.replace(prev || next) && prev != next).then_some(next)
+}
+
+// The weapon screen owns a separate nested menu loop. Keep its six
+// original slots and their order, then expose the other owned weapons.
+#[derive(Default)]
+struct Weapons {
+    pages: [[u32; 6]; 2],
+    page: usize,
+    labels: [[u8; 5]; 6],
+}
+thread_local! {
+    static LIST: std::cell::RefCell<Weapons> = std::cell::RefCell::default();
+}
+
+pub(super) extern "C" fn weapons() -> u32 {
+    LIST.set(Weapons::default());
+    HELD.set(false);
+    invoke!(0x443cac)
+}
+
+fn weapon_page() {
+    let Some(status) = current() else { return };
+    LIST.with_borrow_mut(|list| {
+        if list.pages[0] == [0; 6] {
+            for (slot, id) in list.pages[0].iter_mut().enumerate() {
+                *id = invoke!(0x45db51, 4u32.wrapping_add(slot as u32)).wrapping_add(1);
+            }
+            let [first, second] = &mut list.pages;
+            for (dst, id) in second.iter_mut().zip(
+                WEAPONS
+                    .iter()
+                    .map(|w| w.0)
+                    .filter(|&id| !first.contains(&id) && amount(status, id) > 0),
+            ) {
+                *dst = id;
+            }
+        }
+        if list.pages[1][0] == 0 || page_press().is_none() {
+            return;
+        }
+        list.page ^= 1;
+        for (slot, &id) in list.pages[list.page].iter().enumerate() {
+            let count = amount(status, id).min(9999);
+            let icon = 4u32.wrapping_add(slot as u32);
+            let label = 10u32.wrapping_add(slot as u32);
+            invoke!(0x45db6e, icon, id.wrapping_sub(1));
+            if id != 0 && !matches!(id, 1 | 9) {
+                // The game keeps this C string by reference until the next page.
+                let buf = &mut list.labels[slot];
+                buf.fill(0);
+                let _ = std::io::Write::write_fmt(&mut &mut buf[..4], format_args!("{count}"));
+                invoke!(0x4624a5, label, buf.as_ptr() as u32);
+                invoke!(0x45e8b2, label, 1);
+            } else {
+                invoke!(0x45e8b2, label, 0);
+            }
+        }
+        log!(
+            "inventory: weapon page {} {:?}",
+            list.page.saturating_add(1),
+            list.pages[list.page]
+        );
+    });
+}
+
+fn amount(status: u32, id: u32) -> u32 {
+    if !(1..=12).contains(&id) {
+        return 0;
+    }
+    get(status.wrapping_add(16).wrapping_add(id.wrapping_mul(4)))
+}
+
+pub(super) extern "C" fn weapon_frame() -> u32 {
+    weapon_page();
+    invoke!(0x43ea72)
+}
+pub(super) extern "C" fn paused_weapon_frame() -> u32 {
+    weapon_page();
+    invoke!(0x45f4a9)
 }
 
 pub(super) extern "C" fn frame() -> u32 {

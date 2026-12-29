@@ -1,3 +1,4 @@
+use crate::x86::i18n::Msg;
 use std::collections::VecDeque;
 use std::io;
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -96,9 +97,7 @@ impl Shared {
             }
         } else {
             self.authenticate(probe::join(address)?, &key, false)
-                .map_err(|_| {
-                    io::Error::other(super::tr("Authentication failed. Check the session key."))
-                })?
+                .map_err(|_| io::Error::other(super::tr(Msg::RemoteAuthFailed)))?
         };
         if self.stop.load(Relaxed) {
             return Ok(());

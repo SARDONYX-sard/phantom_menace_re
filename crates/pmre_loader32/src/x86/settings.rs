@@ -22,6 +22,8 @@ pub const RESOLUTIONS: [(u32, u32); 7] = [
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
+    pub controls: super::gamepad::controls::Profile,
+    pub presets: super::gamepad::controls::Presets,
     /// Master volume in percent.
     pub volume: u32,
     pub muted: bool,
@@ -57,6 +59,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            controls: Default::default(),
+            presets: Default::default(),
             volume: 30,
             muted: false,
             show_fps: true,
@@ -74,7 +78,7 @@ impl Default for Settings {
             hd_subtitles: true,
             text_height: super::fonts::ORIGINAL_HEIGHT,
             font_face: None,
-            language: "system".to_owned(),
+            language: super::i18n::ENGLISH.to_owned(),
         }
     }
 }
@@ -134,6 +138,15 @@ fn parse(text: &str) -> Settings {
         let number = value.parse::<u32>().ok();
         let flag = value == "1";
         match key.trim() {
+            "modern_pad" => settings.controls.enabled = flag,
+            "keyboard" => settings.controls.parse_keys(value),
+            "control_preset" => settings.presets.parse(value),
+            "pad_sensitivity" => {
+                settings.controls.sensitivity = number.unwrap_or(100).clamp(25, 250)
+            }
+            "pad_invert" => settings.controls.invert = flag,
+            "pad_buttons" => settings.controls.parse(value),
+            "pad_chords" => settings.controls.parse_chords(value),
             "volume" => settings.volume = number.map_or(settings.volume, |v| v.min(100)),
             "render_scale" => {
                 settings.render_scale =
@@ -211,12 +224,27 @@ fn encode(settings: &Settings) -> String {
         text.push_str(&format!("font_face={face}\n"));
     }
     text.push_str(&format!("language={}\n", settings.language));
+    settings.controls.save(&mut text);
+    settings.presets.save(&mut text);
     text
+}
+
+#[test]
+fn controller_settings_round_trip() {
+    let s = parse(
+        "modern_pad=1\npad_buttons=9 4 2 3 5 6 11 7 8 1 10 2\npad_sensitivity=175\npad_invert=1\n",
+    );
+    assert_eq!(parse(&encode(&s)), s);
+    assert_ne!(s.controls, super::gamepad::controls::Profile::default());
+    let invalid = parse("pad_buttons=255 x\npad_sensitivity=0\n");
+    assert_eq!(invalid.controls.sensitivity, 25);
+    assert_eq!(parse(&encode(&invalid)), invalid);
 }
 
 #[test]
 fn cheats_and_quick_controls_round_trip() {
     let mut s = parse("fps60=1\nvolume=50\nrender_scale=13\n");
+    assert_eq!(s.language, super::i18n::ENGLISH);
     assert_eq!(s.render_scale, 12);
     assert!(s.hd_subtitles);
     s.hd_subtitles = false;

@@ -61,6 +61,12 @@ pub fn install(exe: &Module) -> Result<(), String> {
                 subtitles::foreground as *const () as u32,
             ),
             (0x498ff2, 0x43e660u32, driver as *const () as u32),
+            (0x447c60, 0x4184bc, controller::follow as *const () as u32),
+            (0x465776, 0x4654da, controller::bindings as *const () as u32),
+            (0x44907c, 0x4184bc, controller::follow as *const () as u32),
+            (0x44cb02, 0x4184bc, controller::follow as *const () as u32),
+            (0x44cb80, 0x4184bc, controller::follow as *const () as u32),
+            (0x418b9f, 0x4944eb, controller::pitch as *const () as u32),
             (0x42fe0b, 0x45e8d2, cheats::dialog as *const () as u32),
             (
                 0x443034,
@@ -73,6 +79,17 @@ pub fn install(exe: &Module) -> Result<(), String> {
                 inventory::after_list as *const () as u32,
             ),
             (0x4431da, 0x43ea72, inventory::frame as *const () as u32),
+            (0x4432e6, 0x443cac, inventory::weapons as *const () as u32),
+            (
+                0x444012,
+                0x43ea72,
+                inventory::weapon_frame as *const () as u32,
+            ),
+            (
+                0x444019,
+                0x45f4a9,
+                inventory::paused_weapon_frame as *const () as u32,
+            ),
             (
                 0x4431e1,
                 0x45f4a9,
@@ -137,6 +154,7 @@ macro_rules! invoke {
 }
 
 pub mod cheats;
+pub mod controller;
 mod inventory;
 pub mod subtitles;
 
@@ -344,6 +362,7 @@ fn perform(op: Op, arg: u32) -> u32 {
             invoke!(0x46f293, 0, 4);
         }
         BeginFrame => {
+            controller::refresh();
             cheats::update_availability();
             invoke!(0x475a45);
             invoke!(0x4181a9, get(0x8a28dc));

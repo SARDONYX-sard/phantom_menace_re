@@ -1,6 +1,7 @@
 //! Japanese build's cheat dialog. Keep history and input on the game thread.
 use super::super::{input, log::log};
 use super::{MENU, PAUSED, STATE, get, set, va};
+use crate::x86::i18n::Msg;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
@@ -18,26 +19,26 @@ pub fn set_switch(flag: &AtomicBool, on: bool) {
     flag.store(on, Relaxed);
 }
 
-pub const CODES: &[(&str, &str)] = &[
-    ("All weapons and items", "giveall"),
-    ("All weapons", "allweapons"),
-    ("All items", "allitems"),
-    ("Weapons and ammo", "i like to cheat"),
-    ("Full health", "give me life"),
-    ("Slow motion", "slowmo"),
-    ("Deadly Force push", "perfection"),
-    ("Red Force push", "but i feel so good"),
-    ("Change camera", "naughty naughty"),
-    ("Overhead view", "from above"),
-    ("Letterbox", "beyond cinema"),
-    ("Wireframe", "perf"),
-    ("Lower difficulty", "i stink"),
-    ("Minimum difficulty", "i really stink"),
-    ("Maximum difficulty", "i rule the world"),
-    ("Obi-Wan", "iamobi"),
-    ("Qui-Gon", "iamquigon"),
-    ("Captain Panaka", "iampanaka"),
-    ("Queen Amidala", "iamqueen"),
+pub const CODES: &[(Msg, &str)] = &[
+    (Msg::CheatGiveAll, "giveall"),
+    (Msg::CheatWeapons, "allweapons"),
+    (Msg::CheatItems, "allitems"),
+    (Msg::CheatAmmo, "i like to cheat"),
+    (Msg::CheatHeal, "give me life"),
+    (Msg::CheatSlowMotion, "slowmo"),
+    (Msg::CheatDeadlyForce, "perfection"),
+    (Msg::CheatRedForce, "but i feel so good"),
+    (Msg::CheatCamera, "naughty naughty"),
+    (Msg::CheatOverhead, "from above"),
+    (Msg::CheatLetterbox, "beyond cinema"),
+    (Msg::CheatWireframe, "perf"),
+    (Msg::CheatEasier, "i stink"),
+    (Msg::CheatMinimum, "i really stink"),
+    (Msg::CheatMaximum, "i rule the world"),
+    (Msg::CheatObiWan, "iamobi"),
+    (Msg::CheatQuiGon, "iamquigon"),
+    (Msg::CheatPanaka, "iampanaka"),
+    (Msg::CheatAmidala, "iamqueen"),
 ];
 
 // Only the game thread touches the original edit control. Cancel an
@@ -247,7 +248,7 @@ fn airborne() -> bool {
     matches!(get(0x6d1d60).wrapping_sub(va(0x4b7320)), 0 | 0x30 | 0x60)
 }
 
-fn player_active() -> bool {
+pub(super) fn player_active() -> bool {
     get(STATE) == 2 && get(MENU) == 0 && get(PAUSED) == 0 && get(0x4b7208) == va(0x6d1d00)
 }
 
@@ -290,6 +291,9 @@ fn lateral(flags: u32, heading: f32, dt: f32) -> Option<[f32; 2]> {
 }
 
 pub(super) extern "C" fn steer() {
+    if super::controller::steer() {
+        return;
+    }
     if JUMP.load(Relaxed) && player_active() && airborne() {
         let heading = f32::from_bits(get(0x6d1fa0));
         let dt = f32::from_bits(get(0x6d1d74));

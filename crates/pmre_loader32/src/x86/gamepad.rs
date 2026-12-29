@@ -18,6 +18,7 @@ use gilrs::{Axis, Button, Gilrs};
 
 use super::log::log;
 use super::surface::wr;
+pub mod controls;
 
 const MMSYSERR_NOERROR: u32 = 0;
 const MMSYSERR_INVALPARAM: u32 = 11;
@@ -232,6 +233,7 @@ pub unsafe extern "system" fn joy_get_pos_ex(id: u32, info: *mut u8) -> u32 {
     let Some(p) = pad(id) else {
         return JOYERR_UNPLUGGED;
     };
+    let p = if controls::enabled() { IDLE } else { p };
     // SAFETY: the game passes a JOYINFOEX (52 bytes) with dwSize set.
     unsafe {
         for (i, v) in p.axes.iter().enumerate() {

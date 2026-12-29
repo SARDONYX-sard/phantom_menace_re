@@ -1,5 +1,6 @@
 //! A status request uses the same TCP port as a session, without consuming
 //! the guest slot. Only a successful Noise handshake grants game access.
+use crate::x86::i18n::Msg;
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::thread::JoinHandle;
@@ -68,8 +69,8 @@ fn query(address: SocketAddr, join: bool) -> io::Result<(Status, TcpStream)> {
 pub fn join(address: SocketAddr) -> io::Result<TcpStream> {
     match query(address, true)? {
         (Status::Ready, socket) => Ok(socket),
-        (Status::Busy, _) => Err(io::Error::other(tr("Host busy"))),
-        _ => Err(io::Error::other(tr("Waiting for game"))),
+        (Status::Busy, _) => Err(io::Error::other(tr(Msg::RemoteBusy))),
+        _ => Err(io::Error::other(tr(Msg::RemoteWaitingGame))),
     }
 }
 
@@ -90,7 +91,7 @@ impl Probe {
             self.next = now.checked_add(Duration::from_millis(250));
         }
         let Some(address) = address else {
-            ui.label(tr("Enter a valid host IP"));
+            ui.label(tr(Msg::RemoteInvalidIp));
             return false;
         };
         if self.worker.as_ref().is_some_and(|w| w.is_finished())
@@ -107,11 +108,15 @@ impl Probe {
         }
         ui.ctx().request_repaint_after(Duration::from_millis(100));
         let (color, label) = match self.result {
-            None => (ui.visuals().text_color(), tr("Checking host…")),
-            Some(None) => (ui.visuals().error_fg_color, tr("Host unreachable")),
-            Some(Some(Status::Ready)) => (egui::Color32::from_rgb(52, 180, 95), tr("Host ready")),
-            Some(Some(Status::Preparing)) => (ui.visuals().warn_fg_color, tr("Waiting for game")),
-            Some(Some(Status::Busy)) => (ui.visuals().warn_fg_color, tr("Host busy")),
+            None => (ui.visuals().text_color(), tr(Msg::RemoteChecking)),
+            Some(None) => (ui.visuals().error_fg_color, tr(Msg::RemoteUnreachable)),
+            Some(Some(Status::Ready)) => {
+                (egui::Color32::from_rgb(52, 180, 95), tr(Msg::RemoteReady))
+            }
+            Some(Some(Status::Preparing)) => {
+                (ui.visuals().warn_fg_color, tr(Msg::RemoteWaitingGame))
+            }
+            Some(Some(Status::Busy)) => (ui.visuals().warn_fg_color, tr(Msg::RemoteBusy)),
         };
         ui.colored_label(color, format!("● {label}"));
         self.result == Some(Some(Status::Ready))
