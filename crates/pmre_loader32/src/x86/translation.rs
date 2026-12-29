@@ -59,7 +59,7 @@ pub fn status() -> String {
         .unwrap_or_default()
 }
 
-fn decode(bytes: &[u8]) -> String {
+pub(super) fn decode(bytes: &[u8]) -> String {
     let Ok(len) = i32::try_from(bytes.len()) else {
         return String::new();
     };

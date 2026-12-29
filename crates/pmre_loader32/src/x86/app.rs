@@ -3,7 +3,7 @@
 
 use eframe::egui;
 
-use super::bridge::cheats::{GOD, JUMP};
+use super::bridge::cheats::{GOD, JUMP, NOCLIP, set_switch};
 use super::dsound;
 use super::i18n::{self, tr, trf};
 use super::log::recent_lines;
@@ -40,6 +40,7 @@ pub struct LoaderApp {
     menu_button_down: bool,
     /// The text size last asked of the running game.
     text_asked: super::fonts::Font,
+    subtitles: super::bridge::subtitles::Frame,
     /// A Reset, Stop or disc change waiting for confirmation.
     confirm: Option<Confirm>,
     /// Why the last relaunch failed.
@@ -54,10 +55,14 @@ enum Confirm {
 }
 
 fn cheat_switches(ui: &mut egui::Ui) {
-    for (name, flag) in [("God mode", &GOD), ("Infinite jump", &JUMP)] {
+    for (name, flag) in [
+        ("God mode", &GOD),
+        ("Infinite jump", &JUMP),
+        ("Air noclip", &NOCLIP),
+    ] {
         let mut on = flag.load(Relaxed);
         if ui.checkbox(&mut on, tr(name)).changed() {
-            flag.store(on, Relaxed);
+            set_switch(flag, on);
         }
     }
 }
@@ -148,6 +153,7 @@ impl LoaderApp {
     fn sync_cheats(&mut self) {
         self.settings.god_mode = GOD.load(Relaxed);
         self.settings.infinite_jump = JUMP.load(Relaxed);
+        self.settings.air_noclip = NOCLIP.load(Relaxed);
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui, state: &GameState) {
@@ -231,10 +237,15 @@ impl LoaderApp {
                         }
                         let god = GOD.load(Relaxed);
                         let jump = JUMP.load(Relaxed);
+                        let jump_label = if NOCLIP.load(Relaxed) {
+                            "Air noclip"
+                        } else {
+                            "Infinite jump"
+                        };
                         let cheats = match (god, jump) {
-                            (true, true) => format!("{} · {}", tr("God mode"), tr("Infinite jump")),
+                            (true, true) => format!("{} · {}", tr("God mode"), tr(jump_label)),
                             (true, false) => tr("God mode"),
-                            (false, true) => tr("Infinite jump"),
+                            (false, true) => tr(jump_label),
                             _ => tr("Cheats"),
                         };
                         let tint = if god || jump {
@@ -298,6 +309,7 @@ impl LoaderApp {
             menu_pointer_at: None,
             menu_button_down: false,
             text_asked,
+            subtitles: Default::default(),
             confirm: None,
             error: None,
         }
@@ -408,6 +420,10 @@ impl LoaderApp {
 
                     ui.label(tr("Text size"));
                     ui.vertical(|ui| {
+                        ui.checkbox(
+                            &mut s.hd_subtitles,
+                            tr("High-resolution subtitles and dialogue choices"),
+                        );
                         ui.horizontal(|ui| {
                             for (height, label) in [
                                 (13, "Original"),
@@ -1044,6 +1060,8 @@ impl eframe::App for LoaderApp {
             self.resume_after_guest = true;
         }
         let controlled = self.remote.controlled();
+        // Remote video only carries the game framebuffer.
+        super::bridge::subtitles::enable(self.settings.hd_subtitles && !controlled && !guest);
         let focused = ctx.input(|i| i.focused) && !self.remote.open && !controlled;
         self.update_mouse_capture(&ctx, focused);
         if !self.scripted && !controlled && !guest {
@@ -1155,6 +1173,14 @@ impl eframe::App for LoaderApp {
                                 )
                             })
                             .inner;
+                        if !guest {
+                            let rect = egui::Rect::from_center_size(response.rect.center(), shown);
+                            self.subtitles.paint(
+                                &ui.painter_at(rect),
+                                rect,
+                                self.settings.text_height,
+                            );
+                        }
                         let playing = (guest
                             || (state == GameState::Running && !present::paused()))
                             && !self.scripted

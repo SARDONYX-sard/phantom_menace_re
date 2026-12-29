@@ -20,7 +20,7 @@ warning.
 
 - **Graphics**: game resolution, internal 3D resolution, scaling and aspect ratio
 - **60 fps**: the game still runs at its original speed; frames are drawn in between
-- **Text**: size and font of the subtitles and menus
+- **Text** controls the size and font of game text. High-resolution subtitles and dialogue choices use the Japanese UI font at display resolution, with the selected answer in gold. Disable this option to use the game's bitmap font for dialogue. Remote play uses the original text renderer so the video stream includes dialogue.
 - **Input**: mouse and game controllers (Ctrl+Alt releases the mouse)
 - **Translation**: export the game's text, edit `translation.json`, and it replaces the lines at the next start
 - **Remote play**: play from another PC over an encrypted connection. The guest can control the game, so give the
@@ -32,7 +32,15 @@ warning.
   alone to strafe, or hold forward or backward to steer normally. Both cheats
   prevent hard landings.
   Use ↑ and ↓ in the input box to recall the last 16 entries or return to your draft.
-  God mode and Infinite jump are restored at startup. Command history lasts for the current session.
+  Use `noclip` or select **Air noclip** to enable Infinite jump and pass through walls
+  while airborne. Clear the wall before landing. Turn off Air noclip to keep jumping
+  with normal collisions, or disable Infinite jump to turn both off.
+  The switches are restored at startup. Command history lasts for the current session.
+  Use `giveall` to refill the current character's weapons, ammunition and all 34 inventory items.
+  `allweapons` and `allitems` refill them separately. All three commands are repeatable
+  and leave the original cheat allowance intact. Lightsabers are restricted to Jedi.
+  Press Esc and use Page Up / Page Down to browse the inventory. Quest items can change
+  story progression, so consider using a separate save slot.
 - **Status bar**: press Ctrl+Alt to release the mouse. Click a control at the bottom to
   adjust volume, mute, switch between 30 and 60 fps, or change texture scaling.
   The cheat menu also submits built-in game codes during play. Their original limits apply.

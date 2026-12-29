@@ -178,6 +178,7 @@ pub fn publish(frame: impl Into<Arc<Frame>>) {
     perf::frame(serial);
     let mut shared = lock();
     shared.spare = shared.frame.replace(frame.into());
+    super::bridge::subtitles::publish();
     shared.gpu_latest = false;
     FRAME_SERIAL.fetch_add(1, Ordering::Release);
     request_repaint(&shared);
@@ -189,6 +190,7 @@ pub fn publish_gpu(frame: GpuFrame) {
     perf::frame(serial);
     let mut shared = lock();
     shared.gpu_frame = Some(frame);
+    super::bridge::subtitles::publish();
     shared.gpu_latest = true;
     FRAME_SERIAL.fetch_add(1, Ordering::Release);
     request_repaint(&shared);

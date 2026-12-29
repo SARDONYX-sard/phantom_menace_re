@@ -219,7 +219,8 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let settings = settings::load(&data);
     // Restore both switches before autostart can run the first game tick.
     bridge::cheats::GOD.store(settings.god_mode, std::sync::atomic::Ordering::Relaxed);
-    bridge::cheats::JUMP.store(settings.infinite_jump, std::sync::atomic::Ordering::Relaxed);
+    bridge::cheats::set_switch(&bridge::cheats::JUMP, settings.infinite_jump);
+    bridge::cheats::set_switch(&bridge::cheats::NOCLIP, settings.air_noclip);
     // An image on the command line starts at once; otherwise scripted runs
     // and the auto start setting start the remembered one.
     let autostart = if args.test_pattern || args.iso.is_some() {

@@ -6,8 +6,22 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 pub static GOD: AtomicBool = AtomicBool::new(false);
 pub static JUMP: AtomicBool = AtomicBool::new(false);
+pub static NOCLIP: AtomicBool = AtomicBool::new(false);
+
+// Wall passing is a jump mode. Turning it off keeps ordinary infinite jumps.
+pub fn set_switch(flag: &AtomicBool, on: bool) {
+    if on && std::ptr::eq(flag, &NOCLIP) {
+        JUMP.store(true, Relaxed);
+    } else if !on && std::ptr::eq(flag, &JUMP) {
+        NOCLIP.store(false, Relaxed);
+    }
+    flag.store(on, Relaxed);
+}
 
 pub const CODES: &[(&str, &str)] = &[
+    ("All weapons and items", "giveall"),
+    ("All weapons", "allweapons"),
+    ("All items", "allitems"),
     ("Weapons and ammo", "i like to cheat"),
     ("Full health", "give me life"),
     ("Slow motion", "slowmo"),
@@ -127,6 +141,7 @@ fn command(line: &Line) -> Option<&'static AtomicBool> {
     let end = line.iter().position(|&ch| ch == 0)?;
     match &line[..end] {
         b"god" | b"god mode" | b"god mod" | b"godmode" => Some(&GOD),
+        b"noclip" => Some(&NOCLIP),
         b"infinite jump" | b"infjump" => Some(&JUMP),
         _ => None,
     }
@@ -153,12 +168,18 @@ pub(super) extern "C" fn dialog() -> u32 {
             5 => {
                 let line = text();
                 history.finish(Some(line));
+                if super::inventory::grant(&line) {
+                    return 6;
+                }
                 if let Some(flag) = command(&line) {
-                    let enabled = !flag.fetch_xor(true, Relaxed);
+                    let enabled = !flag.load(Relaxed);
+                    set_switch(flag, enabled);
                     log!(
                         "cheat: {} {enabled}",
                         if std::ptr::eq(flag, &GOD) {
                             "god"
+                        } else if std::ptr::eq(flag, &NOCLIP) {
+                            "noclip"
                         } else {
                             "infinite jump"
                         }
@@ -209,15 +230,12 @@ pub(super) fn health() {
     if !GOD.load(Relaxed) || get(STATE) != 2 {
         return;
     }
-    // The inventory table has one 76-byte entry per playable character.
-    let offset = get(0x86fd3c).wrapping_sub(va(0x86fd60));
-    if offset.is_multiple_of(76) && offset / 76 < 4 {
+    if let Some(hp) = super::inventory::current() {
         // Refresh the game's own hit cooldown to prevent knockback and
         // hit reactions even when the HP subtraction was suppressed.
         if f32::from_bits(get(0x6d1fa8)) < 0.1 {
             set(0x6d1fa8, 0.1f32.to_bits());
         }
-        let hp = 0x86fd60u32.wrapping_add(offset);
         if get(hp).cast_signed() < 100 {
             // Update the inventory and the HUD together as the game's heal code does.
             invoke!(0x459cf5, 100);
@@ -231,6 +249,17 @@ fn airborne() -> bool {
 
 fn player_active() -> bool {
     get(STATE) == 2 && get(MENU) == 0 && get(PAUSED) == 0 && get(0x4b7208) == va(0x6d1d00)
+}
+
+// The jump, Jedi jump and fall tables share this horizontal wall test.
+// Vertical movement and landing are handled earlier by each state's update.
+pub(super) extern "C" fn air_walls() {
+    if NOCLIP.load(Relaxed) && JUMP.load(Relaxed) && player_active() && airborne() {
+        // The following dynamic obstacle test consumes this one-tick bypass.
+        set(0x6d2090, 1);
+    } else {
+        invoke!(0x44c40d);
+    }
 }
 
 pub(super) extern "C" fn fall() {
@@ -312,6 +341,20 @@ pub(super) fn jump() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn noclip_enables_jump_and_switching_jump_off_clears_both() {
+        let mut line = [0; 32];
+        line[..6].copy_from_slice(b"noclip");
+        let flag = command(&line).unwrap();
+        set_switch(flag, true);
+        assert!(JUMP.load(Relaxed) && NOCLIP.load(Relaxed));
+        set_switch(flag, false);
+        assert!(JUMP.load(Relaxed) && !NOCLIP.load(Relaxed));
+        set_switch(flag, true);
+        set_switch(&JUMP, false);
+        assert!(!JUMP.load(Relaxed) && !NOCLIP.load(Relaxed));
+    }
+
     #[test]
     fn air_strafe_uses_heading_and_leaves_forward_steering_alone() {
         assert_eq!(lateral(0, 0.0, 0.5), None);

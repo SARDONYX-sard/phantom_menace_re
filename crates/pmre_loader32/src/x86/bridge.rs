@@ -33,6 +33,9 @@ pub fn install(exe: &Module) -> Result<(), String> {
     for (slot, original, replacement) in [
         (0x4b7210, 0x448d3f, cheats::check_life as *const () as u32),
         (0x4b722c, 0x44a40e, cheats::steer as *const () as u32),
+        (0x4b7344, 0x44c40d, cheats::air_walls as *const () as u32),
+        (0x4b7374, 0x44c40d, cheats::air_walls as *const () as u32),
+        (0x4b73a4, 0x44c40d, cheats::air_walls as *const () as u32),
         (0x4b7390, 0x44efd2, cheats::fall as *const () as u32),
     ] {
         if get(slot) != va(original) {
@@ -40,15 +43,41 @@ pub fn install(exe: &Module) -> Result<(), String> {
         }
         set(slot, replacement);
     }
-    // Verify each original call destination before redirecting the driver,
-    // cheat dialog event poll and the three player damage calls.
+    // Verify every original call before installing game-thread callbacks.
     // SAFETY: the image was verified before mapping. Its code is writable
     // for compatibility fixes and the entry point has not run yet.
     unsafe {
         let damage = cheats::damage as *const () as u32;
+        let border = subtitles::border as *const () as u32;
         for (address, original, target) in [
+            (0x4318f0, 0x46b255u32, subtitles::shadow as *const () as u32),
+            (0x431983, 0x46b255, border),
+            (0x4319b4, 0x46b255, border),
+            (0x4319e9, 0x46b255, border),
+            (0x431a2a, 0x46b255, border),
+            (
+                0x431a73,
+                0x46b255,
+                subtitles::foreground as *const () as u32,
+            ),
             (0x498ff2, 0x43e660u32, driver as *const () as u32),
             (0x42fe0b, 0x45e8d2, cheats::dialog as *const () as u32),
+            (
+                0x443034,
+                0x4465a4,
+                inventory::before_list as *const () as u32,
+            ),
+            (
+                0x4430cf,
+                0x462bdf,
+                inventory::after_list as *const () as u32,
+            ),
+            (0x4431da, 0x43ea72, inventory::frame as *const () as u32),
+            (
+                0x4431e1,
+                0x45f4a9,
+                inventory::paused_frame as *const () as u32,
+            ),
             (0x44865a, 0x459d3e, damage),
             (0x44912b, 0x459d3e, damage),
             (0x44f43e, 0x459d3e, damage),
@@ -108,6 +137,8 @@ macro_rules! invoke {
 }
 
 pub mod cheats;
+mod inventory;
+pub mod subtitles;
 
 fn get(address: u32) -> u32 {
     // SAFETY: these fields are aligned words in the verified game image.

@@ -30,6 +30,7 @@ pub struct Settings {
     pub fps60: bool,
     pub god_mode: bool,
     pub infinite_jump: bool,
+    pub air_noclip: bool,
     /// GPU internal resolution as a multiple of the game's.
     pub render_scale: u32,
     /// Smooth (linear) scaling of the picture to the window.
@@ -45,6 +46,7 @@ pub struct Settings {
     /// Start `iso` as soon as the window opens.
     pub auto_start: bool,
     /// Height in pixels of the game's Japanese text (subtitles, menus).
+    pub hd_subtitles: bool,
     pub text_height: u32,
     /// Windows font face of that text; `None` keeps the installer's.
     pub font_face: Option<String>,
@@ -61,6 +63,7 @@ impl Default for Settings {
             fps60: false,
             god_mode: false,
             infinite_jump: false,
+            air_noclip: false,
             render_scale: 2,
             smooth: true,
             texture_filter: 0,
@@ -68,6 +71,7 @@ impl Default for Settings {
             game_resolution: None,
             iso: None,
             auto_start: true,
+            hd_subtitles: true,
             text_height: super::fonts::ORIGINAL_HEIGHT,
             font_face: None,
             language: "system".to_owned(),
@@ -140,7 +144,9 @@ fn parse(text: &str) -> Settings {
             "fps60" => settings.fps60 = flag,
             "god_mode" => settings.god_mode = flag,
             "infinite_jump" => settings.infinite_jump = flag,
+            "air_noclip" => settings.air_noclip = flag,
             "auto_start" => settings.auto_start = flag,
+            "hd_subtitles" => settings.hd_subtitles = flag,
             "text_height" => {
                 settings.text_height = number.map_or(settings.text_height, |v| {
                     v.clamp(10, super::fonts::MAX_HEIGHT)
@@ -181,14 +187,16 @@ fn encode(settings: &Settings) -> String {
         .game_resolution
         .map_or_else(|| "obi.ini".to_owned(), |(w, h)| format!("{w}x{h}"));
     let mut text = format!(
-        "volume={}\nmuted={}\nshow_fps={}\nfps60={}\ngod_mode={}\ninfinite_jump={}\nauto_start={}\ntext_height={}\nrender_scale={}\nsmooth={}\ntexture_filter={}\nkeep_aspect={}\ngame_resolution={}\n",
+        "volume={}\nmuted={}\nshow_fps={}\nfps60={}\ngod_mode={}\ninfinite_jump={}\nair_noclip={}\nauto_start={}\nhd_subtitles={}\ntext_height={}\nrender_scale={}\nsmooth={}\ntexture_filter={}\nkeep_aspect={}\ngame_resolution={}\n",
         settings.volume,
         u8::from(settings.muted),
         u8::from(settings.show_fps),
         u8::from(settings.fps60),
         u8::from(settings.god_mode),
         u8::from(settings.infinite_jump),
+        u8::from(settings.air_noclip),
         u8::from(settings.auto_start),
+        u8::from(settings.hd_subtitles),
         settings.text_height,
         settings.render_scale,
         u8::from(settings.smooth),
@@ -210,10 +218,13 @@ fn encode(settings: &Settings) -> String {
 fn cheats_and_quick_controls_round_trip() {
     let mut s = parse("fps60=1\nvolume=50\nrender_scale=13\n");
     assert_eq!(s.render_scale, 12);
+    assert!(s.hd_subtitles);
+    s.hd_subtitles = false;
     assert!(!s.god_mode && !s.infinite_jump);
     for (god, jump) in [(true, false), (false, true), (true, true), (false, false)] {
         s.god_mode = god;
         s.infinite_jump = jump;
+        s.air_noclip = god && jump;
         s.muted = !s.muted;
         assert_eq!(parse(&encode(&s)), s);
     }

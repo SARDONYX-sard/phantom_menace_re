@@ -242,6 +242,7 @@ pub fn install_fonts(ctx: &eframe::egui::Context) {
             .push("japanese".to_owned());
     }
     ctx.set_fonts(fonts);
+    super::bridge::subtitles::font_ready();
     log!("i18n: window font fallback {file}");
 }
 
@@ -327,6 +328,7 @@ pub const ALL: &[&str] = &[
     "60 fps",
     "The world still steps 32 times a second as at 30 fps and\nis drawn in between, so the game plays the same.",
     "Text size",
+    "High-resolution subtitles and dialogue choices",
     "Original",
     "Large",
     "Larger",
@@ -341,6 +343,9 @@ pub const ALL: &[&str] = &[
     "Open cheat list",
     "Backspace opens cheats. Use ↑/↓ for history and Enter to submit.",
     "Weapons and ammo",
+    "All weapons and items",
+    "All weapons",
+    "All items",
     "Full health",
     "Slow motion",
     "Deadly Force push",
@@ -358,6 +363,7 @@ pub const ALL: &[&str] = &[
     "Queen Amidala",
     "God mode",
     "Infinite jump",
+    "Air noclip",
     "Texture scaling",
     "Off",
     "Game resolution",
