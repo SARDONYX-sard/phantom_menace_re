@@ -14,6 +14,8 @@
 // side times a small scale) and buffer lengths.
 #![allow(clippy::arithmetic_side_effects)]
 
+mod lanczos;
+mod scale2x;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -59,6 +61,11 @@ struct Context {
 static CONTEXT: OnceLock<Context> = OnceLock::new();
 static DISABLED: AtomicBool = AtomicBool::new(false);
 static SCALE: AtomicU32 = AtomicU32::new(2);
+static TEXTURE_FILTER: AtomicU32 = AtomicU32::new(0);
+
+pub fn set_texture_filter(filter: u32) {
+    TEXTURE_FILTER.store(filter, Ordering::Relaxed);
+}
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 /// Called by the window once its device exists.
@@ -143,6 +150,7 @@ struct SamplerKey {
 }
 
 struct CachedTexture {
+    filter: u32,
     generation: u64,
     view: wgpu::TextureView,
     has_alpha: bool,
@@ -184,6 +192,8 @@ struct Renderer {
     vertices: Vec<u8>,
     uniforms: Vec<u8>,
     rgba: Vec<u8>,
+    enlarged: Vec<u8>,
+    lanczos: lanczos::Plans,
     vertex_buffer: Option<wgpu::Buffer>,
     uniform_buffer: Option<wgpu::Buffer>,
     display: Option<(u64, wgpu::Texture, wgpu::TextureView, u32, u32)>,
@@ -283,6 +293,8 @@ impl Renderer {
             vertices: Vec::new(),
             uniforms: Vec::new(),
             rgba: Vec::new(),
+            enlarged: Vec::new(),
+            lanczos: lanczos::Plans::default(),
             vertex_buffer: None,
             uniform_buffer: None,
             display: None,
@@ -563,7 +575,13 @@ impl Renderer {
     /// The GPU texture for a texture surface, uploaded when it changed.
     fn texture(&mut self, ctx: &Context, s: &SurfaceState) -> (wgpu::TextureView, bool, bool) {
         let frame = self.frame;
+        let filter = if (1..=512).contains(&s.width) && (1..=512).contains(&s.height) {
+            TEXTURE_FILTER.load(Ordering::Relaxed)
+        } else {
+            0
+        };
         if let Some(cached) = self.textures.get_mut(&s.id)
+            && cached.filter == filter
             && cached.generation == s.generation
         {
             cached.last_used = frame;
@@ -571,6 +589,31 @@ impl Renderer {
         }
         let (w, h) = (s.width.max(1), s.height.max(1));
         let (has_alpha, keyed) = decode_texture(s, &mut self.rgba);
+        let (w, h, pixels) = match filter {
+            1 => {
+                scale2x::enlarge(&self.rgba, w as usize, h as usize, &mut self.enlarged);
+                (w * 2, h * 2, &self.enlarged)
+            }
+            7..=17 => {
+                let factor = filter - 5;
+                match self.lanczos.resize(
+                    &self.rgba,
+                    (w, h),
+                    factor,
+                    // Keyed textures already contain premultiplied black.
+                    // The shader handles their coverage after sampling.
+                    has_alpha,
+                    &mut self.enlarged,
+                ) {
+                    Ok(()) => (w * factor, h * factor, &self.enlarged),
+                    Err(e) => {
+                        log!("texture scaling failed: {e}");
+                        (w, h, &self.rgba)
+                    }
+                }
+            }
+            _ => (w, h, &self.rgba),
+        };
         // A new texture each time: draws already recorded keep the old one.
         let texture = ctx.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("pmre_texture"),
@@ -586,11 +629,12 @@ impl Renderer {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        write_rgba(&ctx.queue, &texture, w, h, &self.rgba);
+        write_rgba(&ctx.queue, &texture, w, h, pixels);
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         self.textures.insert(
             s.id,
             CachedTexture {
+                filter,
                 generation: s.generation,
                 view: view.clone(),
                 has_alpha,
@@ -1401,8 +1445,9 @@ pub fn present(s: &SurfaceState) {
         let frame = r.frame;
         r.bindings
             .retain(|_, (_, used)| frame.saturating_sub(*used) <= 2);
-        r.textures
-            .retain(|_, t| t.last_used.saturating_add(TEXTURE_LIFETIME) >= frame);
+        r.textures.retain(|_, t| {
+            frame.saturating_sub(t.last_used) <= if t.filter >= 10 { 60 } else { TEXTURE_LIFETIME }
+        });
         Some(present::GpuFrame {
             render_scale: target.scale as usize,
             id,

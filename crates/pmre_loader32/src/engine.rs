@@ -1,23 +1,7 @@
 //! Native game control flow for the Japanese edition. The x86 game thread
 //! retains ownership of the legacy objects, callbacks and graphics context.
-//! Only fixed operations and their scalar results cross the process boundary.
-
-macro_rules! operations {
-    ($($name:ident),+ $(,)?) => {
-        #[repr(u8)]
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-        pub enum Op { $($name),+ }
-
-        impl Op {
-            #[cfg(target_arch = "x86")]
-            pub fn decode(byte: u8) -> Option<Self> {
-                [$(Self::$name),+].get(usize::from(byte)).copied()
-            }
-        }
-    }
-}
-
-operations!(
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Op {
     Initialize,
     Interactive,
     Shutdown,
@@ -62,11 +46,10 @@ operations!(
     Render,
     Delay,
     Present,
-);
+}
 
-pub const READY: &[u8] = b"PMRE64\x03";
+pub use game::drive;
 
-#[cfg(any(test, target_arch = "x86_64"))]
 mod game {
     use super::Op::{self, *};
     use std::io;
@@ -335,63 +318,5 @@ mod game {
         })
         .unwrap();
         assert!(expected.next().is_none());
-    }
-}
-
-#[cfg(all(windows, target_arch = "x86_64"))]
-pub fn run() -> std::io::Result<()> {
-    use std::io::{Read, Write};
-    use std::process::{Command, Stdio};
-    let app = std::env::current_exe()?;
-    // The private directory stays alive until the compatibility host exits.
-    // include_bytes borrows the PE's read-only data, even for large builds.
-    let runtime = tempfile::Builder::new().prefix("pmre-").tempdir()?;
-    let path = runtime.path().join("pmre_host32.exe");
-    std::fs::File::create_new(&path)?.write_all(include_bytes!(env!("PMRE_HOST_PATH")))?;
-    std::fs::write(
-        runtime.path().join("cheats.txt"),
-        include_bytes!("../dist/cheats.txt"),
-    )?;
-    let mut child = Command::new(path)
-        .args(std::env::args_os().skip(1))
-        .env("PMRE_ENGINE_PIPE", "1")
-        .env("PMRE_APP_EXE", app)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()?;
-    let mut requests = child.stdin.take().unwrap();
-    let mut replies = child.stdout.take().unwrap();
-    let result = (|| {
-        let mut magic = [0; READY.len()];
-        replies.read_exact(&mut magic)?;
-        if magic != READY {
-            return Err(std::io::Error::other("incompatible pmre_host32"));
-        }
-        game::drive(&mut |op, arg| {
-            let [a, b, c, d] = arg.to_le_bytes();
-            requests.write_all(&[op as u8, a, b, c, d])?;
-            let mut data = [0; 4];
-            replies.read_exact(&mut data)?;
-            Ok(u32::from_le_bytes(data))
-        })
-    })();
-    drop(requests);
-    drop(replies);
-    let status = child.wait()?;
-    drop(runtime);
-    if !status.success() {
-        std::process::exit(status.code().unwrap_or(1));
-    }
-    // Closing the GUI or resetting the game closes the pipes at any point.
-    match result {
-        Err(e)
-            if matches!(
-                e.kind(),
-                std::io::ErrorKind::UnexpectedEof | std::io::ErrorKind::BrokenPipe
-            ) =>
-        {
-            Ok(())
-        }
-        other => other,
     }
 }

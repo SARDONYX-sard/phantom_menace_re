@@ -86,15 +86,6 @@ struct Args {
     font_face: Option<String>,
 }
 
-fn app_exe() -> std::io::Result<PathBuf> {
-    if bridge::enabled()
-        && let Some(path) = std::env::var_os("PMRE_APP_EXE")
-    {
-        return Ok(path.into());
-    }
-    std::env::current_exe()
-}
-
 fn parse_args() -> Result<Args, Box<dyn Error>> {
     let mut iso = None;
     let mut data = None;
@@ -142,7 +133,7 @@ fn parse_args() -> Result<Args, Box<dyn Error>> {
     }
     let data = match data {
         Some(d) => d,
-        None => app_exe()?
+        None => std::env::current_exe()?
             .parent()
             .ok_or("executable has no directory")?
             .join("pmre_data"),
@@ -187,14 +178,12 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--loopback-guest")) {
         return Ok(remote::smoke::guest()?);
     }
-    if !bridge::enabled() {
-        // SAFETY: no pointers. The x64 host needs its inherited pipes intact.
-        unsafe {
-            windows_sys::Win32::System::Console::AttachConsole(
-                windows_sys::Win32::System::Console::ATTACH_PARENT_PROCESS,
-            )
-        };
-    }
+    // SAFETY: no pointers. Attach to the invoking terminal when present.
+    unsafe {
+        windows_sys::Win32::System::Console::AttachConsole(
+            windows_sys::Win32::System::Console::ATTACH_PARENT_PROCESS,
+        )
+    };
     // Keep WMAIN.EXE's preferred range free until it is mapped, so later
     // large allocations (the expanded BIG.LAB, the renderer) cannot take it.
     let reservation = modules::reserve(WMAIN_BASE, WMAIN_SIZE);
@@ -373,7 +362,7 @@ pub fn started() -> bool {
 /// without it the new window waits for Play (Stop).
 pub fn relaunch(iso: Option<&std::path::Path>, window: Option<[f32; 4]>) -> Result<(), String> {
     let config = LAUNCH.get().ok_or("loader not initialized")?;
-    let exe = app_exe().map_err(|e| e.to_string())?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut command = std::process::Command::new(exe);
     command.arg("--data").arg(&config.data);
     if config.software {
@@ -579,9 +568,7 @@ fn start_game(
     modules::load(&exe_path)?;
     tweaks::loaded();
     let exe = modules::executable().ok_or("executable not registered")?;
-    if bridge::enabled() {
-        bridge::install(&exe)?;
-    }
+    bridge::install(&exe)?;
     log!("starting {GAME_EXE} at {:#010x}", exe.entry);
     present::set_state(present::GameState::Running);
     // SAFETY: the entry point of the fully mapped and linked executable.

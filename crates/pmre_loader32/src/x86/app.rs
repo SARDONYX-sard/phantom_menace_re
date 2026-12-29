@@ -143,6 +143,8 @@ impl LoaderApp {
         let mut pick = false;
         egui::Window::new(tr("Settings"))
             .id(egui::Id::unique("settings-window"))
+            .default_height(700.0)
+            .vscroll(true)
             .open(&mut open)
             .resizable(false)
             .collapsible(false)
@@ -262,18 +264,32 @@ impl LoaderApp {
 
                     ui.label(tr("Cheats"));
                     ui.vertical(|ui| {
-                        let list = std::env::current_exe()
-                            .ok()
-                            .and_then(|exe| Some(exe.parent()?.join("cheats.txt")))
-                            .filter(|path| path.exists());
-                        if ui
-                            .add_enabled(list.is_some(), egui::Button::new(tr("Open cheat list")))
-                            .clicked()
-                            && let Some(list) = list
+                        use super::bridge::cheats::{GOD, JUMP};
+                        use std::sync::atomic::Ordering::Relaxed;
+                        ui.horizontal(|ui| {
+                            for (name, flag) in [("God mode", &GOD), ("Infinite jump", &JUMP)] {
+                                let mut on = flag.load(Relaxed);
+                                if ui.checkbox(&mut on, tr(name)).changed() {
+                                    flag.store(on, Relaxed);
+                                }
+                            }
+                        });
+                        if ui.button(tr("Open cheat list")).clicked()
+                            && let Some(data) = super::data_dir()
                         {
-                            let _ = std::process::Command::new("explorer").arg(list).spawn();
+                            let list = data.join("cache").join("cheats.txt");
+                            if std::fs::create_dir_all(data.join("cache"))
+                                .and_then(|()| {
+                                    std::fs::write(&list, include_bytes!("../../dist/cheats.txt"))
+                                })
+                                .is_ok()
+                            {
+                                let _ = std::process::Command::new("explorer").arg(list).spawn();
+                            }
                         }
-                        ui.small(tr("Press Backspace in play, type a code and press Enter."));
+                        ui.small(tr(
+                            "Backspace opens cheats. Use ↑/↓ for history and Enter to submit.",
+                        ));
                     });
                     ui.end_row();
 
@@ -326,6 +342,32 @@ impl LoaderApp {
                     ));
                     ui.end_row();
 
+                    ui.label(tr("Texture scaling"));
+                    let off = tr("Off");
+                    let labels = [
+                        (0, off.as_str()),
+                        (1, "Scale2x"),
+                        (7, "Lanczos3 2×"),
+                        (8, "Lanczos3 3×"),
+                        (9, "Lanczos3 4×"),
+                        (10, "Lanczos3 5×"),
+                        (11, "Lanczos3 6×"),
+                        (12, "Lanczos3 7×"),
+                        (13, "Lanczos3 8×"),
+                        (14, "Lanczos3 9×"),
+                        (15, "Lanczos3 10×"),
+                        (16, "Lanczos3 11×"),
+                        (17, "Lanczos3 12×"),
+                    ];
+                    let selected = labels.iter().find(|(id, _)| *id == s.texture_filter);
+                    egui::ComboBox::from_id_salt("texture-filter")
+                        .selected_text(selected.map_or(off.as_str(), |&(_, name)| name))
+                        .show_ui(ui, |ui| {
+                            for (id, name) in labels {
+                                ui.selectable_value(&mut s.texture_filter, id, name);
+                            }
+                        });
+                    ui.end_row();
                     ui.label(tr("Scaling"));
                     ui.horizontal(|ui| {
                         ui.radio_value(&mut s.smooth, true, tr("Smooth"));
@@ -875,6 +917,15 @@ impl eframe::App for LoaderApp {
                     ui.separator();
                     ui.label(tr("Mouse captured: Ctrl+Alt to release"));
                 }
+                if !guest {
+                    use super::bridge::cheats::{GOD, JUMP};
+                    use std::sync::atomic::Ordering::Relaxed;
+                    for (name, flag) in [("God mode", &GOD), ("Infinite jump", &JUMP)] {
+                        if flag.load(Relaxed) {
+                            ui.strong(tr(name));
+                        }
+                    }
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.toggle_value(&mut self.show_settings, tr("Settings"));
                     if !self.scripted {
@@ -902,6 +953,7 @@ impl eframe::App for LoaderApp {
         }
         self.confirm_window(&ctx);
         super::gpu::set_scale(self.settings.render_scale);
+        super::gpu::set_texture_filter(self.settings.texture_filter);
         // The running game switches its text size on the fly.
         if (self.settings.text_height != self.text_asked.height
             || self.settings.font_face != self.text_asked.face)

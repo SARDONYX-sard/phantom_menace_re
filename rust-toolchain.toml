@@ -1,5 +1,5 @@
-# Build the portable application and the embedded DLL compatibility host.
+# Build the portable application.
 [toolchain]
 channel    = "stable"
-targets    = ["x86_64-pc-windows-msvc", "i686-pc-windows-msvc"]
+targets    = ["i686-pc-windows-msvc"]
 components = ["rustfmt", "clippy"]

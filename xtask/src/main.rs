@@ -441,7 +441,6 @@ fn build_game(cargo_args: &[String]) -> Result<PathBuf> {
     let mut child = std::process::Command::new(cargo)
         .args(["build", "-p", "pmre_loader32", "--bin", GAME_BIN])
         .arg("--message-format=json-render-diagnostics")
-        .args(["--target", "x86_64-pc-windows-msvc"])
         .args(cargo_args)
         .stdout(std::process::Stdio::piped())
         .spawn()?;

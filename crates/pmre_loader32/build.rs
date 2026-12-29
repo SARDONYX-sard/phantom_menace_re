@@ -81,60 +81,6 @@ fn resources() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-// The original DLL ABI still requires a private Win32 process. Keep its
-// build under a separate target directory to avoid Cargo's outer build lock.
-fn build_compatibility_host() {
-    for path in [
-        "src",
-        "dist",
-        "../../Cargo.toml",
-        "../../Cargo.lock",
-        "../../.cargo/config.toml",
-        "../pmre_image",
-        "../pmre_pe",
-        "../pmre_ishield",
-        "../pmre_vfs",
-    ] {
-        println!("cargo:rerun-if-changed={path}");
-    }
-    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    let dir = out.ancestors().nth(4).unwrap().join("compat");
-    let target = "i686-pc-windows-msvc";
-    let mut cargo = std::process::Command::new(env::var_os("CARGO").unwrap());
-    cargo
-        .args([
-            "build",
-            "--release",
-            "--locked",
-            "--target",
-            target,
-            "--bin",
-            "phantom_menace_re",
-        ])
-        .arg("--target-dir")
-        .arg(&dir)
-        .env_remove("CARGO_ENCODED_RUSTFLAGS")
-        .env_remove("RUSTC_WORKSPACE_WRAPPER");
-    for (feature, key) in [
-        ("heap-profile", "CARGO_FEATURE_HEAP_PROFILE"),
-        ("remote-smoke", "CARGO_FEATURE_REMOTE_SMOKE"),
-    ] {
-        if env::var_os(key).is_some() {
-            cargo.args(["--features", feature]);
-        }
-    }
-    assert!(
-        cargo.status().expect("build compatibility host").success(),
-        "compatibility build failed"
-    );
-    // Each feature set needs its own immutable input to include_bytes!.
-    // The shared Cargo output can be replaced by a later diagnostic build.
-    let exe = out.join("compat.exe");
-    fs::copy(dir.join(target).join("release/phantom_menace_re.exe"), &exe)
-        .expect("stage compatibility host");
-    println!("cargo:rustc-env=PMRE_HOST_PATH={}", exe.display());
-}
-
 fn main() {
     let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     if os == "windows" {
@@ -144,9 +90,6 @@ fn main() {
     }
     let arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
     let env = std::env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
-    if arch == "x86_64" && os == "windows" {
-        build_compatibility_host();
-    }
     if arch == "x86" && env == "msvc" {
         // No /STACK: the game runs on its own thread with a large stack, and
         // a large main-thread stack would be reserved at 0x400000, the

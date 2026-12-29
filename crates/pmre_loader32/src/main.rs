@@ -19,12 +19,14 @@
 // terminal it attaches to that console for its log echo.
 #![windows_subsystem = "windows"]
 
-// Profiling wraps the same allocator on the compatibility host.
+// WMAIN.EXE and its DLLs use 32-bit pointers, callbacks and x86 calling
+// conventions. Running the driver in the same x86 process avoids a second
+// build, a child process and a pipe round trip for each game operation.
 #[cfg(not(all(windows, target_arch = "x86", feature = "heap-profile")))]
 #[global_allocator]
 static HEAP: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-#[cfg(any(test, all(windows, any(target_arch = "x86", target_arch = "x86_64"))))]
+#[cfg(any(test, all(windows, target_arch = "x86")))]
 mod engine;
 
 #[cfg(all(windows, target_arch = "x86"))]
@@ -38,16 +40,5 @@ fn main() {
     }
 }
 
-#[cfg(all(windows, target_arch = "x86_64"))]
-fn main() -> std::io::Result<()> {
-    engine::run()
-}
-
-#[cfg(not(all(windows, any(target_arch = "x86", target_arch = "x86_64"))))]
-fn main() {
-    eprintln!(
-        "phantom_menace_re must be built for i686-pc-windows-msvc \
-         (the default target in .cargo/config.toml)"
-    );
-    std::process::exit(1);
-}
+#[cfg(not(all(windows, target_arch = "x86")))]
+compile_error!("Build phantom_menace_re for i686-pc-windows-msvc (the workspace default).");

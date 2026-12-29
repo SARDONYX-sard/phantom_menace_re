@@ -1,5 +1,5 @@
 //! Opt-in process-wide Rust allocator traffic. Includes all host threads,
-//! excludes the original game's CRT, drivers and the x64 control process.
+//! excludes the original game's CRT and drivers.
 use mimalloc::MiMalloc;
 use std::alloc::{GlobalAlloc, Layout};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};

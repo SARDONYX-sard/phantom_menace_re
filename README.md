@@ -25,7 +25,18 @@ warning.
 - **Translation**: export the game's text, edit `translation.json`, and it replaces the lines at the next start
 - **Remote play**: play from another PC over an encrypted connection. The guest can control the game, so give the
   session key only to people you trust
-- **Cheats**: open the built-in Japanese cheat list from Settings
+- **Cheats**: toggle God mode or Infinite jump in Settings, or press Backspace in play,
+  enter `god` or `infjump`, and press Enter. God mode restores HP to 100 and protects
+  against damage and fatal falls. Scripted mission failures still apply.
+  With Infinite jump, press jump again in midair to gain height. Use left or right
+  alone to strafe, or hold forward or backward to steer normally. Both cheats
+  prevent hard landings.
+  Use ↑ and ↓ in the input box to recall the last 16 entries or return to your draft.
+  History and toggles last for the current session.
+- **Texture scaling**: under Settings → Display, choose Scale2x for pixel art or
+  Lanczos3 (2×–12×) via [pic-scale](https://github.com/awxkee/pic-scale) for smoother
+  textures. These filters enlarge textures
+  up to 512 × 512 on upload. Internal resolution and window scaling are separate.
 - **Interface**: English and Japanese; add your own language in `locales`
 
 ## How it works
@@ -43,85 +54,91 @@ registry and the installed files. What the old installer did is done in memory.
 | `pmre_pe` | Parser of 32-bit PE files |
 | `xtask` | Build and analysis tasks |
 
-The design and the plan of a native x64 version are in [docs/ja/DESIGN.md](docs/ja/DESIGN.md) (in Japanese).
+The archived x64 design experiment is in [docs/ja/DESIGN.md](docs/ja/DESIGN.md) (in Japanese).
 
 ## Build
 
 On Windows, with [Rust](https://rustup.rs/) and the Visual Studio C++ build tools:
 
 ```sh
-# Portable x64 release
-cargo install-bin <DIR> --release
+# Portable x86 release
+cargo release
 
 cargo test --workspace
 ```
 
+Start with Lanczos3 at 2×. A 512 × 512 RGBA texture uses 144 MiB at 12× because
+texture memory grows with the square of the factor. Filtering runs when a texture changes,
+and subsequent draws reuse the uploaded result.
+
 `cargo xtask` lists the analysis tasks. They read the disc image named in `test_games.json`; copy
 `test_games.example.json` to start.
 
-### Play with the experimental x64 game loop
+### Play the x86 build
 
-On 64-bit Windows, build the portable executable into a dedicated folder.
+Build on Windows with the i686 MSVC target.
 
 ```sh
-cargo install-bin target/portable --release --locked
-./target/portable/phantom_menace_re.exe
+cargo release
+./target/release/phantom_menace_re.exe
 ```
 
 Only `phantom_menace_re.exe` needs to be copied. It includes the compatibility host, cheat list and
-Japanese translation. At launch it writes the x86 host and cheat list to a temporary directory and
-removes that directory on normal exit. Saves and settings stay in `pmre_data` beside the portable exe.
-Custom translations still go in `locales` there.
+Japanese translation. Opening the cheat list writes it to `pmre_data/cache`.
+Settings and saves stay in `pmre_data` beside the executable. Put custom translations in `locales`.
 
-The x64 process drives the campaign, per-frame updates, fixed 32 Hz simulation clock, timers and pose
-interpolation. The x86 process owns the window, original
-game memory, game callbacks, renderer, input, audio and bundled DLLs. The two programs communicate over
-inherited pipes. This build checks the Japanese executable's SHA-256 before using its function addresses.
-Both processes use mimalloc for Rust allocations. The default `cargo build --release` embeds the
-compatibility host in `target/x86_64-pc-windows-msvc/release/phantom_menace_re.exe`.
+The original WMAIN.EXE and its DLLs use 32-bit pointers and callbacks. The Rust driver runs
+in that same x86 process, so the campaign, timers, renderer and input can share game state
+without a second executable or interprocess communication. The driver verifies the Japanese
+executable before using its function addresses. Rust allocations use mimalloc.
+
+`cargo release` copies the executable to `target/release`. Use
+`cargo install-bin <DIR> --release --locked` to choose another destination.
 
 To test with a local ISO, run the following commands in Git Bash. The first run populates
-the font cache. Repeat the last command for consistent input timing. The log in `target/test64/logs/loader32.log`
-should show `x64 engine: LoadLevel`, increasing frame numbers and a progressing game clock. The script
-captures the GPU window in `target`. Adjust the timings on slower machines.
+the font cache. Repeat the last command for consistent input timing. The log in `out/verify/test64/logs/loader32.log`
+should show `engine: LoadLevel`, increasing frame numbers and a progressing game clock. The script
+captures the GPU window in `out/verify`. Adjust the timings on slower machines.
 
 ```sh
+mkdir -p out/verify
 iso="path/to/game.iso"
-printf '%s\n' '4 key ESC' '6 key ESC' '8 key ESC' '10 key RETURN' '13 key RETURN' '16 key RETURN' > target/start.script
-cp target/start.script target/play.script
-printf '%s\n' '92 gui target/live92.png' '94 key UP 2600' '97 gui target/live97.png' \
-  '98 key LEFT 600' '99 key UP 1800' '101 gui target/live101.png' '105 key SPACE' \
-  '107 gui target/live107.png' '110 quit' >> target/play.script
-./target/portable/phantom_menace_re.exe --iso "$iso" --hidden --data target/test64 --script target/play.script
+printf '%s\n' '4 key ESC' '6 key ESC' '8 key ESC' '10 key RETURN' '13 key RETURN' '16 key RETURN' > out/verify/start.script
+cp out/verify/start.script out/verify/play.script
+printf '%s\n' '92 gui out/verify/live92.png' '94 key UP 2600' '97 gui out/verify/live97.png' \
+  '98 key LEFT 600' '99 key UP 1800' '101 gui out/verify/live101.png' '105 key SPACE' \
+  '107 gui out/verify/live107.png' '110 quit' >> out/verify/play.script
+./target/release/phantom_menace_re.exe --iso "$iso" --hidden --data out/verify/test64 --script out/verify/play.script
 ```
 
 For diagnostics, add `--features heap-profile,remote-smoke` to the install command.
 The heap log reports requested bytes and allocation calls (including reallocations) across Rust
-threads in the compatibility host every five seconds. It excludes game CRT and driver allocations.
+threads in the game process every five seconds. It excludes game CRT and driver allocations.
 In a hidden scripted run, the remote test connects a separate guest over localhost at 80 seconds
 of game time. It waits for a playable frame and sends rightward motion for about a second.
 To capture the turn without keyboard movement, reuse the startup sequence above.
 
 ```sh
-cp target/start.script target/mouse.script
-printf '%s\n' '92 gui target/remote92.png' '94 gui target/remote94.png' \
-  '96 gui target/remote96.png' '103 quit' >> target/mouse.script
-./target/portable/phantom_menace_re.exe --iso "$iso" --hidden --data target/test64 --script target/mouse.script
+cp out/verify/start.script out/verify/mouse.script
+printf '%s\n' '92 gui out/verify/remote92.png' '94 gui out/verify/remote94.png' \
+  '96 gui out/verify/remote96.png' '103 quit' >> out/verify/mouse.script
+./target/release/phantom_menace_re.exe --iso "$iso" --hidden --data out/verify/test64 --script out/verify/mouse.script
 ```
 
-### Standalone x64 startup experiment
+### Archived standalone x64 startup experiment
 
-The static recompilation experiment reads the startup blocks of `WMAIN.EXE` from the Japanese ISO.
+This separate experiment is outside the game build. The static recompilation experiment reads the startup blocks of `WMAIN.EXE` from the Japanese ISO.
 It emits Rust, which the host compiler builds into a standalone x64 program. Run from the workspace root:
 
 ```sh
-cargo xtask x64-entry --out target/entry.rs
-rustc --edition 2024 --target x86_64-pc-windows-msvc -O target/entry.rs -o target/entry.exe
-./target/entry.exe
+mkdir -p out/verify
+cargo xtask x64-entry --out out/verify/entry.rs
+rustc --edition 2024 --target x86_64-pc-windows-msvc -O out/verify/entry.rs -o out/verify/entry.exe
+./out/verify/entry.exe
 
 # Check the stack, exception chain, registers and flags against the Japanese startup
-rustc --edition 2024 --test --target x86_64-pc-windows-msvc target/entry.rs -o target/entry_test.exe
-./target/entry_test.exe
+rustc --edition 2024 --test --target x86_64-pc-windows-msvc out/verify/entry.rs -o out/verify/entry_test.exe
+./out/verify/entry_test.exe
 ```
 
 The program uses a synthetic 32-bit stack and exception chain. It models `GetVersion` with a fixed

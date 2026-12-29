@@ -12,12 +12,12 @@ license      = "MIT OR Apache-2.0"
 publish      = false
 
 [workspace.dependencies]
+pic-scale    = { version = "0.7.17", default-features = false, features = ["sse"] }
 arrayvec     = { version = "0.7", features = ["serde"] }
 getrandom    = "0.4"
 image        = { version = "0.25", default-features = false }
 mimalloc     = { version = "3.7.3", default-features = false }
 snow         = "0.10"
-tempfile     = "3"
 wasapi       = "0.28"
 winresource  = "0.1.34"
 pmre_image   = { path = "crates/pmre_image" }

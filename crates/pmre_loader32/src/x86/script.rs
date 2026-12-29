@@ -7,6 +7,9 @@
 //! ```text
 //! 25   key  RETURN        # press and release (120 ms)
 //! 40   key  UP 3000       # hold for 3 s
+//! 43   keydown LEFT       # hold across subsequent actions
+//! 43.2 key 2D             # jump while turning
+//! 44   keyup LEFT
 //! 45   shot frames/a.png  # the latest game frame as PNG
 //! 46   gui  frames/w.png  # the whole window as PNG
 //! 47   settings           # open the settings window
@@ -54,6 +57,7 @@ pub fn take_gui_request() -> Option<PathBuf> {
 }
 
 enum Action {
+    KeyState(u8, bool),
     Key {
         dik: u8,
         hold: Duration,
@@ -133,6 +137,10 @@ fn parse(text: &str) -> Result<Vec<Step>, String> {
             .and_then(|w| w.parse().ok())
             .ok_or_else(|| err("bad time"))?;
         let action = match words.next() {
+            Some(op @ ("keydown" | "keyup")) => Action::KeyState(
+                words.next().and_then(dik).ok_or_else(|| err("bad key"))?,
+                op == "keydown",
+            ),
             Some("key") => {
                 let dik = words.next().and_then(dik).ok_or_else(|| err("bad key"))?;
                 let hold = words
@@ -283,6 +291,7 @@ pub fn start(path: &Path) -> Result<(), String> {
                             w::post_mouse(w::WM_LBUTTONUP, 0, x, y);
                         }
                     }
+                    Action::KeyState(dik, down) => input::inject_key(dik, down),
                     Action::Key { dik, hold } => {
                         input::inject_key(dik, true);
                         std::thread::sleep(hold);

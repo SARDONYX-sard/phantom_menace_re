@@ -1,15 +1,14 @@
-# The portable application is always x64.
+# WMAIN.EXE and its DLLs expose a 32-bit ABI. Keep the driver and game in
+# one process so callbacks and pointers work without a second build or IPC.
 [build]
-target = "x86_64-pc-windows-msvc"
+target = "i686-pc-windows-msvc"
 
 # Static CRT: the executable needs no Visual C++ runtime installed.
 [target.i686-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
 
-[target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
-
 [alias]
+release = "install-bin target/release --release --locked"
 # `cargo xtask <command>`: analysis tasks (see xtask/src/main.rs).
 xtask = "run --release -p xtask --"
 # `cargo install-bin <dir> [--release] [cargo args...]`: build

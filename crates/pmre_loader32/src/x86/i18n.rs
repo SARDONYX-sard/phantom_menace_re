@@ -87,7 +87,7 @@ pub fn trf(english: &str, values: &[&dyn std::fmt::Display]) -> String {
 
 /// The `locales` folder beside the executable.
 pub fn locales_dir() -> Option<PathBuf> {
-    Some(super::app_exe().ok()?.parent()?.join("locales"))
+    Some(std::env::current_exe().ok()?.parent()?.join("locales"))
 }
 
 /// Windows' language, such as `ja-JP`.
@@ -339,7 +339,11 @@ pub const ALL: &[&str] = &[
     "Edit translation.json in the data folder (UTF-8); it\nreplaces the game's lines the next time the game starts.",
     "Cheats",
     "Open cheat list",
-    "Press Backspace in play, type a code and press Enter.",
+    "Backspace opens cheats. Use ↑/↓ for history and Enter to submit.",
+    "God mode",
+    "Infinite jump",
+    "Texture scaling",
+    "Off",
     "Game resolution",
     "As in OBI.INI",
     "Menus and subtitles keep their pixel size, so a higher\nresolution makes them smaller. For sharp 3D with full-size\nmenus, use 640x480 and raise Internal resolution instead.\nApplies the next time the game starts.",

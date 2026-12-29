@@ -1,13 +1,6 @@
-//! Compatibility side of the native campaign driver. All callbacks run on
-//! the original game thread. The wire format contains no addresses or code.
-
+//! Run the campaign and original callbacks on the same x86 game thread.
 use super::{log::log, modules::Module};
-use crate::engine::{Op, READY};
-use std::io::{self, Read, Write};
-
-pub fn enabled() -> bool {
-    std::env::var_os("PMRE_ENGINE_PIPE").is_some_and(|v| v == "1")
-}
+use crate::engine::{Op, drive};
 
 pub fn verify(bytes: &[u8]) -> Result<(), String> {
     use sha2::{Digest, Sha256};
@@ -18,7 +11,7 @@ pub fn verify(bytes: &[u8]) -> Result<(), String> {
             0xca, 0xda, 0x50, 0x89,
         ]
     {
-        return Err("x64 engine requires the supported Japanese WMAIN.EXE".into());
+        return Err("engine requires the supported Japanese WMAIN.EXE".into());
     }
     Ok(())
 }
@@ -33,68 +26,76 @@ fn va(preferred: u32) -> u32 {
 
 pub fn install(exe: &Module) -> Result<(), String> {
     if exe.size != super::WMAIN_SIZE || exe.entry.wrapping_sub(exe.base) != 0x9cfd0 {
-        return Err("x64 engine: unexpected image layout".into());
+        return Err("engine: unexpected image layout".into());
     }
     BASE.set(exe.base).map_err(|_| "game already linked")?;
-    // WinMain calls the no-argument game driver after creating the window.
+    // Existing cdecl player callbacks, owned by the verified game.
+    for (slot, original, replacement) in [
+        (0x4b7210, 0x448d3f, cheats::check_life as *const () as u32),
+        (0x4b722c, 0x44a40e, cheats::steer as *const () as u32),
+        (0x4b7390, 0x44efd2, cheats::fall as *const () as u32),
+    ] {
+        if get(slot) != va(original) {
+            return Err(format!("unexpected player callback at {slot:#x}"));
+        }
+        set(slot, replacement);
+    }
+    // Verify each original call destination before redirecting the driver,
+    // cheat dialog event poll and the three player damage calls.
     // SAFETY: the image was verified before mapping. Its code is writable
     // for compatibility fixes and the entry point has not run yet.
     unsafe {
-        let call = std::slice::from_raw_parts_mut(va(0x498ff2) as *mut u8, 5);
-        if call != [0xe8, 0x69, 0x56, 0xfa, 0xff] {
-            return Err("unexpected WinMain driver call".into());
+        let damage = cheats::damage as *const () as u32;
+        for (address, original, target) in [
+            (0x498ff2, 0x43e660u32, driver as *const () as u32),
+            (0x42fe0b, 0x45e8d2, cheats::dialog as *const () as u32),
+            (0x44865a, 0x459d3e, damage),
+            (0x44912b, 0x459d3e, damage),
+            (0x44f43e, 0x459d3e, damage),
+            (0x448299, 0x44ff20, cheats::hazard as *const () as u32),
+        ] {
+            let call = std::slice::from_raw_parts_mut(va(address) as *mut u8, 5);
+            let expected = original.wrapping_sub(address.wrapping_add(5));
+            if call[0] != 0xe8 || call[1..] != expected.to_le_bytes() {
+                return Err(format!("unexpected game call at {address:#x}"));
+            }
+            call[1..].copy_from_slice(
+                &target
+                    .wrapping_sub(va(address).wrapping_add(5))
+                    .to_le_bytes(),
+            );
+            windows_sys::Win32::System::Diagnostics::Debug::FlushInstructionCache(
+                windows_sys::Win32::System::Threading::GetCurrentProcess(),
+                call.as_ptr().cast(),
+                call.len(),
+            );
         }
-        let target = driver as *const () as u32;
-        call[1..].copy_from_slice(&target.wrapping_sub(va(0x498ff7)).to_le_bytes());
-        windows_sys::Win32::System::Diagnostics::Debug::FlushInstructionCache(
-            windows_sys::Win32::System::Threading::GetCurrentProcess(),
-            call.as_ptr().cast(),
-            call.len(),
-        );
     }
-    log!("x64 engine: linked game driver");
+    log!("engine: linked game driver");
     Ok(())
 }
 
 extern "C" fn driver() -> u32 {
-    if let Err(e) = serve() {
-        log!("x64 engine: {e}");
+    let mut frames = 0u64;
+    if let Err(e) = drive(&mut |op, arg| {
+        if op == Op::Present {
+            frames = frames.saturating_add(1);
+            if frames == 1 || frames.is_multiple_of(300) {
+                log!("engine: frame {frames}");
+            }
+        } else if (op as u8) < Op::BeginFrame as u8 && !matches!(op, Op::Playing | Op::Faded) {
+            log!("engine: {op:?}");
+        }
+        Ok(perform(op, arg))
+    }) {
+        log!("engine: {e}");
         super::present::set_state(super::present::GameState::Failed(e.to_string()));
     }
     0
 }
 
-fn serve() -> io::Result<()> {
-    let mut input = io::stdin().lock();
-    let mut output = io::stdout().lock();
-    output.write_all(READY)?;
-    output.flush()?;
-    let mut frames = 0u64;
-    loop {
-        let mut byte = [0; 5];
-        input.read_exact(&mut byte)?;
-        let op = Op::decode(byte[0]).ok_or_else(|| io::Error::other("unknown engine operation"))?;
-        if op == Op::Present {
-            frames = frames.saturating_add(1);
-            if frames == 1 || frames.is_multiple_of(300) {
-                log!("x64 engine: frame {frames}");
-            }
-        } else if (op as u8) < Op::BeginFrame as u8 && !matches!(op, Op::Playing | Op::Faded) {
-            log!("x64 engine: {op:?}");
-        }
-        let [_, a, b, c, d] = byte;
-        let value = perform(op, u32::from_le_bytes([a, b, c, d]));
-        output.write_all(&value.to_le_bytes())?;
-        output.flush()?;
-        if op == Op::Done {
-            return Ok(());
-        }
-    }
-}
-
 // The signatures below are the Japanese build's cdecl calls. Every argument
 // occupies one word, including pointers and the bit patterns of floats.
-// Never pass a wire value as a function pointer or memory address.
 macro_rules! invoke {
     ($address:literal $(, $arg:expr)* $(,)?) => {{
         // SAFETY: only fixed entry points in the verified module, called on
@@ -105,6 +106,8 @@ macro_rules! invoke {
     }};
     (@word $arg:expr) => { u32 };
 }
+
+pub mod cheats;
 
 fn get(address: u32) -> u32 {
     // SAFETY: these fields are aligned words in the verified game image.
@@ -171,7 +174,7 @@ fn timer_op(op: Op, arg: u32) -> u32 {
             let dest = get(slot.wrapping_add(28));
             // SAFETY: the game's active timer owns its optional context
             // destination and no-argument cdecl callback. Both are already
-            // relocated and neither pointer comes from the pipe.
+            // relocated by the loader.
             unsafe {
                 if dest != 0 {
                     std::ptr::write_unaligned(dest as *mut u32, get(slot.wrapping_add(32)));
@@ -332,7 +335,10 @@ fn perform(op: Op, arg: u32) -> u32 {
         }
         TimerDelay | FireTimer | SaveTimer | CancelTimer => return timer_op(op, arg),
         FinishTick => {
+            cheats::health();
+            cheats::jump();
             invoke!(0x46f379, 0, 14, get(DT));
+            cheats::health();
             set(0x4baf20, get(0x4baf20).wrapping_add(1));
             return get(0x86aee8);
         }
@@ -345,6 +351,7 @@ fn perform(op: Op, arg: u32) -> u32 {
         }
         Simulate => {
             invoke!(0x46f379, 0, 13, get(DT));
+            cheats::health();
         }
         Render => {
             invoke!(0x402155);

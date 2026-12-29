@@ -1,0 +1,286 @@
+//! Japanese build's cheat dialog. Keep history and input on the game thread.
+use super::super::{input, log::log};
+use super::{MENU, PAUSED, STATE, get, set, va};
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+pub static GOD: AtomicBool = AtomicBool::new(false);
+pub static JUMP: AtomicBool = AtomicBool::new(false);
+
+// The original dialog copies its text into a 32-byte local including NUL.
+type Line = [u8; 32];
+
+#[derive(Default)]
+struct History {
+    lines: arrayvec::ArrayVec<Line, 16>,
+    draft: Line,
+    depth: usize,
+    held: i8,
+}
+
+impl History {
+    fn finish(&mut self, line: Option<Line>) {
+        self.depth = 0;
+        self.held = 0;
+        if let Some(line) = line
+            && line[0] != 0
+            && self.lines.last() != Some(&line)
+        {
+            if self.lines.is_full() {
+                self.lines.remove(0);
+            }
+            self.lines.push(line);
+        }
+    }
+
+    fn browse(&mut self, direction: i8, current: Line) -> Option<Line> {
+        if std::mem::replace(&mut self.held, direction) == direction || direction == 0 {
+            return None;
+        }
+        let next = self
+            .depth
+            .saturating_add_signed(isize::from(direction))
+            .min(self.lines.len());
+        if next == self.depth {
+            return None;
+        }
+        if self.depth == 0 {
+            self.draft = current;
+        }
+        self.depth = next;
+        Some(if next == 0 {
+            self.draft
+        } else {
+            self.lines[self.lines.len().saturating_sub(next)]
+        })
+    }
+}
+
+thread_local! {
+    static HISTORY: RefCell<History> = RefCell::new(History::default());
+}
+
+fn text() -> Line {
+    let mut line = [0; 32];
+    invoke!(0x45e9aa, 0, line.as_mut_ptr() as u32);
+    line
+}
+
+fn command(line: &Line) -> Option<&'static AtomicBool> {
+    let end = line.iter().position(|&ch| ch == 0)?;
+    match &line[..end] {
+        b"god" | b"god mode" | b"god mod" | b"godmode" => Some(&GOD),
+        b"infinite jump" | b"infjump" => Some(&JUMP),
+        _ => None,
+    }
+}
+
+pub(super) extern "C" fn dialog() -> u32 {
+    let event = invoke!(0x45e8d2);
+    HISTORY.with_borrow_mut(|history| {
+        match event {
+            5 => {
+                let line = text();
+                history.finish(Some(line));
+                if let Some(flag) = command(&line) {
+                    let enabled = !flag.fetch_xor(true, Relaxed);
+                    log!(
+                        "cheat: {} {enabled}",
+                        if std::ptr::eq(flag, &GOD) {
+                            "god"
+                        } else {
+                            "infinite jump"
+                        }
+                    );
+                    return 6; // Close without forwarding a custom command.
+                }
+            }
+            6 => history.finish(None),
+            _ => {
+                let keys = input::keyboard_state();
+                let direction = keys[0xc8].cmp(&keys[0xd0]) as i8;
+                if direction == 0 {
+                    history.held = 0;
+                } else if history.held != direction
+                    && let Some(line) = history.browse(direction, text())
+                {
+                    // The original setter also updates the edit cursor.
+                    invoke!(0x45e94c, 0, line.as_ptr() as u32);
+                }
+            }
+        }
+        event
+    })
+}
+
+// Suppress damage before the game's zero-HP/death checks run.
+pub(super) extern "C" fn damage(amount: u32) {
+    if !GOD.load(Relaxed) || amount.cast_signed() <= 0 {
+        invoke!(0x459d3e, amount);
+    }
+}
+
+pub(super) extern "C" fn hazard(reason: u32) {
+    // Only the player hazard event. Campaign failure and scripted level
+    // transitions use separate calls and must still be able to end play.
+    if !GOD.load(Relaxed) {
+        invoke!(0x44ff20, reason);
+    }
+}
+
+// Also catch direct HP writes during the simulation before it decides death.
+pub(super) extern "C" fn check_life() -> u32 {
+    health();
+    invoke!(0x448d3f)
+}
+
+pub(super) fn health() {
+    if !GOD.load(Relaxed) || get(STATE) != 2 {
+        return;
+    }
+    // The inventory table has one 76-byte entry per playable character.
+    let offset = get(0x86fd3c).wrapping_sub(va(0x86fd60));
+    if offset.is_multiple_of(76) && offset / 76 < 4 {
+        // Refresh the game's own hit cooldown to prevent knockback and
+        // hit reactions even when the HP subtraction was suppressed.
+        if f32::from_bits(get(0x6d1fa8)) < 0.1 {
+            set(0x6d1fa8, 0.1f32.to_bits());
+        }
+        let hp = 0x86fd60u32.wrapping_add(offset);
+        if get(hp).cast_signed() < 100 {
+            // Update the inventory and the HUD together as the game's heal code does.
+            invoke!(0x459cf5, 100);
+        }
+    }
+}
+
+fn airborne() -> bool {
+    matches!(get(0x6d1d60).wrapping_sub(va(0x4b7320)), 0 | 0x30 | 0x60)
+}
+
+fn player_active() -> bool {
+    get(STATE) == 2 && get(MENU) == 0 && get(PAUSED) == 0 && get(0x4b7208) == va(0x6d1d00)
+}
+
+pub(super) extern "C" fn fall() {
+    if (GOD.load(Relaxed) || JUMP.load(Relaxed)) && player_active() {
+        // The native fall handler checks distance independently of HP,
+        // and locks controls on landings faster than 11 units/second.
+        set(0x6d2060, 0); // accumulated fall distance
+        if get(0x6d2058) == 2 {
+            set(0x6d2058, 0); // cancel the pending fatal fall countdown
+        }
+        if f32::from_bits(get(0x6d1db4)) < -9.0 {
+            set(0x6d1db4, (-9.0f32).to_bits());
+        }
+    }
+    invoke!(0x44efd2);
+}
+
+// Translate a sideways input into the game's extra displacement vector.
+// The original movement routine consumes it before world collision tests.
+fn lateral(flags: u32, heading: f32, dt: f32) -> Option<[f32; 2]> {
+    let speed = match flags & 15 {
+        8 => -2.0,
+        4 => 2.0,
+        _ => return None, // preserve normal forward/backward steering
+    };
+    let (sin, cos) = heading.to_radians().sin_cos();
+    Some([cos * speed * dt, sin * speed * dt])
+}
+
+pub(super) extern "C" fn steer() {
+    if JUMP.load(Relaxed) && player_active() && airborne() {
+        let heading = f32::from_bits(get(0x6d1fa0));
+        let dt = f32::from_bits(get(0x6d1d74));
+        if let Some(delta) = lateral(get(0x6d1e54), heading, dt) {
+            // A side key alone strafes without also turning the player.
+            set(0x6d1fa4, 0);
+            for (axis, d) in [0x6d1dd0, 0x6d1dd4].into_iter().zip(delta) {
+                set(axis, (f32::from_bits(get(axis)) + d).to_bits());
+            }
+        }
+    }
+    invoke!(0x44a40e);
+}
+
+#[derive(Default)]
+struct Jump {
+    airborne: bool,
+    held: bool,
+}
+
+impl Jump {
+    fn update(&mut self, airborne: bool, down: bool) -> bool {
+        // The normal input handler may already have switched to the Jedi
+        // jump on this press. Leave the initial takeoff alone.
+        let launch = self.airborne && airborne && down && !self.held;
+        self.airborne = airborne;
+        self.held = down;
+        launch
+    }
+}
+
+pub(super) fn jump() {
+    thread_local! {
+        static LAST: RefCell<Jump> = RefCell::new(Jump::default());
+    }
+    if !JUMP.load(Relaxed) || !player_active() {
+        LAST.set(Jump::default());
+        return;
+    }
+    // Action 3 uses the game's bindings for keyboard, mouse and joystick.
+    let down = invoke!(0x46524e, 3, 0) != 0;
+    // Normal jump, Jedi jump and falling. Leave climbing, swimming and death alone.
+    if LAST.with_borrow_mut(|last| last.update(airborne(), down)) {
+        invoke!(0x44eaf0);
+        log!("cheat: air jump");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn air_strafe_uses_heading_and_leaves_forward_steering_alone() {
+        assert_eq!(lateral(0, 0.0, 0.5), None);
+        assert_eq!(lateral(8 | 1, 0.0, 0.5), None);
+        assert_eq!(lateral(8, 0.0, 0.5), Some([-1.0, 0.0]));
+        assert_eq!(lateral(4, 0.0, 0.5), Some([1.0, 0.0]));
+        let [x, y] = lateral(4, 90.0, 0.5).unwrap();
+        assert!(x.abs() < 1e-6 && (y - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn jump_only_on_airborne_repress() {
+        let mut jump = Jump::default();
+        assert!(!jump.update(false, false));
+        assert!(!jump.update(true, true));
+        assert!(!jump.update(true, true));
+        assert!(!jump.update(true, false));
+        assert!(jump.update(true, true));
+        assert!(!jump.update(true, true));
+        assert!(!jump.update(false, false));
+        assert!(!jump.update(false, true));
+    }
+    fn line(n: u8) -> Line {
+        let mut v = [0; 32];
+        v[0] = n;
+        v
+    }
+    #[test]
+    fn history_restores_draft_and_ignores_repeats() {
+        let mut h = History::default();
+        for i in 1..=17 {
+            h.finish(Some(line(i)));
+        }
+        h.finish(Some(line(17)));
+        assert_eq!(h.lines[0], line(2));
+        assert_eq!(h.browse(1, line(30)), Some(line(17)));
+        assert_eq!(h.browse(1, line(17)), None);
+        assert_eq!(h.browse(-1, line(17)), Some(line(30)));
+        assert_eq!(h.browse(-1, line(30)), None);
+        h.finish(None);
+        assert_eq!(h.browse(1, line(0)), Some(line(17)));
+    }
+}

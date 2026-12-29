@@ -31,7 +31,6 @@ impl Remote {
         self.connect(addr, key, Some(listener))?;
         let mut child = Command::new(std::env::current_exe()?)
             .arg("--loopback-guest")
-            .env_remove("PMRE_ENGINE_PIPE")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .spawn()?;

@@ -32,6 +32,8 @@ pub struct Settings {
     pub render_scale: u32,
     /// Smooth (linear) scaling of the picture to the window.
     pub smooth: bool,
+    /// 0 = original, 1 = Scale2x, 7..=17 = Lanczos3 2..=12 (2..=6 retired).
+    pub texture_filter: u32,
     /// Keep the game's aspect ratio (letterbox) instead of stretching.
     pub keep_aspect: bool,
     /// Resolution given to the game instead of OBI.INI's; `None` keeps it.
@@ -57,6 +59,7 @@ impl Default for Settings {
             fps60: false,
             render_scale: 2,
             smooth: true,
+            texture_filter: 0,
             keep_aspect: true,
             game_resolution: None,
             iso: None,
@@ -130,6 +133,12 @@ pub fn load(data: &Path) -> Settings {
                 "font_face" if !value.is_empty() => settings.font_face = Some(value.to_owned()),
                 "language" if !value.is_empty() => settings.language = value.to_owned(),
                 "smooth" => settings.smooth = flag,
+                "texture_filter" => {
+                    settings.texture_filter = match number {
+                        Some(n @ (1 | 7..=17)) => n,
+                        _ => 0,
+                    }
+                }
                 "keep_aspect" => settings.keep_aspect = flag,
                 "game_resolution" => {
                     settings.game_resolution = value
@@ -154,7 +163,7 @@ pub fn save(settings: &Settings) {
         .game_resolution
         .map_or_else(|| "obi.ini".to_owned(), |(w, h)| format!("{w}x{h}"));
     let mut text = format!(
-        "volume={}\nmuted={}\nshow_fps={}\nfps60={}\nauto_start={}\ntext_height={}\nrender_scale={}\nsmooth={}\nkeep_aspect={}\ngame_resolution={}\n",
+        "volume={}\nmuted={}\nshow_fps={}\nfps60={}\nauto_start={}\ntext_height={}\nrender_scale={}\nsmooth={}\ntexture_filter={}\nkeep_aspect={}\ngame_resolution={}\n",
         settings.volume,
         u8::from(settings.muted),
         u8::from(settings.show_fps),
@@ -163,6 +172,7 @@ pub fn save(settings: &Settings) {
         settings.text_height,
         settings.render_scale,
         u8::from(settings.smooth),
+        settings.texture_filter,
         u8::from(settings.keep_aspect),
         resolution,
     );

@@ -49,10 +49,8 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test --workspace --locked --no-fail-fast
-      - name: Check compatibility code
-        run: cargo clippy -p pmre_loader32 --target i686-pc-windows-msvc --all-targets --all-features --locked -- -D warnings
-      - name: Test compatibility code
-        run: cargo test -p pmre_loader32 --target i686-pc-windows-msvc --locked
+      - name: Check optional diagnostics
+        run: cargo clippy -p pmre_loader32 --all-targets --all-features --locked -- -D warnings
 
   # A package to try out: the folder is uploaded and the artifact's zip is the
   # package.
@@ -69,6 +67,6 @@ jobs:
           pack: "false"
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: phantom_menace_re-windows-x64
+          name: phantom_menace_re-windows-x86
           path: stage/phantom_menace_re/
           if-no-files-found: error
