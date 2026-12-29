@@ -43,6 +43,8 @@ options:
 
 #[derive(Deserialize)]
 struct TestGames {
+    release_dir: Option<PathBuf>,
+    #[serde(default)]
     games: Vec<TestGame>,
 }
 
@@ -106,18 +108,24 @@ fn workspace_root() -> PathBuf {
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
 }
 
+fn local_config() -> Result<Option<TestGames>> {
+    let config = workspace_root().join("test_games.json");
+    let text = match std::fs::read_to_string(&config) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("cannot read {}: {e}", config.display()).into()),
+    };
+    Ok(Some(
+        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", config.display()))?,
+    ))
+}
+
 fn resolve_iso(args: &Args) -> Result<PathBuf> {
     if let Some(iso) = &args.iso {
         return Ok(iso.clone());
     }
-    let config = workspace_root().join("test_games.json");
-    let text = std::fs::read_to_string(&config).map_err(|e| {
-        format!(
-            "cannot read {}: {e}\ncopy test_games.example.json to test_games.json or pass --iso",
-            config.display()
-        )
-    })?;
-    let games: TestGames = serde_json::from_str(&text)?;
+    let games =
+        local_config()?.ok_or("copy test_games.example.json to test_games.json or pass --iso")?;
     let game = match &args.game {
         Some(id) => games.games.into_iter().find(|g| &g.id == id),
         None => games.games.into_iter().next(),
@@ -428,9 +436,22 @@ fn install_bin(args: &[String]) -> Result<()> {
             return Err("usage: cargo install-bin <dir> [--release] [cargo args...]".into());
         }
     };
+    let (local_copy, cargo_args) = match cargo_args {
+        [flag, rest @ ..] if flag == "--local-copy" => (true, rest),
+        _ => (false, cargo_args),
+    };
     std::fs::create_dir_all(&dir)?;
     let exe = build_game(cargo_args)?;
-    std::fs::copy(exe, dir.join("phantom_menace_re.exe"))?;
+    std::fs::copy(&exe, dir.join("phantom_menace_re.exe"))?;
+    if local_copy && let Some(destination) = local_config()?.and_then(|config| config.release_dir) {
+        if !destination.is_absolute() {
+            return Err("expected an absolute directory for release_dir in test_games.json".into());
+        }
+        std::fs::create_dir_all(&destination)?;
+        let path = destination.join("phantom_menace_re.exe");
+        std::fs::copy(&exe, &path).map_err(|e| format!("copy to {}: {e}", path.display()))?;
+        eprintln!("Installed {}", path.display());
+    }
     Ok(())
 }
 

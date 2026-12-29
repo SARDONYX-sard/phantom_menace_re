@@ -222,6 +222,7 @@ fn perform(op: Op, arg: u32) -> u32 {
             set(LEVEL, get(0x6cf69c));
             invoke!(0x46f293, 0, 23);
             set(MENU, 1);
+            cheats::update_availability();
             return invoke!(0x440425);
         }
         Custom => return get(0x6cf6c8),
@@ -312,6 +313,7 @@ fn perform(op: Op, arg: u32) -> u32 {
             invoke!(0x46f293, 0, 4);
         }
         BeginFrame => {
+            cheats::update_availability();
             invoke!(0x475a45);
             invoke!(0x4181a9, get(0x8a28dc));
             invoke!(0x401d30);

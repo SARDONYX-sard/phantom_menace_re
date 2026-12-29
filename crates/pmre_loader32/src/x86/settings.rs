@@ -28,6 +28,8 @@ pub struct Settings {
     pub show_fps: bool,
     /// Run the game in its 60 Hz mode instead of at 30 fps.
     pub fps60: bool,
+    pub god_mode: bool,
+    pub infinite_jump: bool,
     /// GPU internal resolution as a multiple of the game's.
     pub render_scale: u32,
     /// Smooth (linear) scaling of the picture to the window.
@@ -57,6 +59,8 @@ impl Default for Settings {
             muted: false,
             show_fps: true,
             fps60: false,
+            god_mode: false,
+            infinite_jump: false,
             render_scale: 2,
             smooth: true,
             texture_filter: 0,
@@ -107,51 +111,59 @@ pub fn game_resolution() -> Option<(u32, u32)> {
 /// Reads the settings from `data`; missing or bad values keep their default.
 pub fn load(data: &Path) -> Settings {
     let path = PATH.get_or_init(|| data.join("settings.ini"));
-    let mut settings = Settings::default();
-    if let Ok(text) = std::fs::read_to_string(path) {
-        for line in text.lines() {
-            let Some((key, value)) = line.split_once('=') else {
-                continue;
-            };
-            let value = value.trim();
-            let number = value.parse::<u32>().ok();
-            let flag = value == "1";
-            match key.trim() {
-                "volume" => settings.volume = number.map_or(settings.volume, |v| v.min(100)),
-                "render_scale" => {
-                    settings.render_scale = number.map_or(settings.render_scale, |v| v.clamp(1, 8));
-                }
-                "muted" => settings.muted = flag,
-                "show_fps" => settings.show_fps = flag,
-                "fps60" => settings.fps60 = flag,
-                "auto_start" => settings.auto_start = flag,
-                "text_height" => {
-                    settings.text_height = number.map_or(settings.text_height, |v| {
-                        v.clamp(10, super::fonts::MAX_HEIGHT)
-                    });
-                }
-                "font_face" if !value.is_empty() => settings.font_face = Some(value.to_owned()),
-                "language" if !value.is_empty() => settings.language = value.to_owned(),
-                "smooth" => settings.smooth = flag,
-                "texture_filter" => {
-                    settings.texture_filter = match number {
-                        Some(n @ (1 | 7..=17)) => n,
-                        _ => 0,
-                    }
-                }
-                "keep_aspect" => settings.keep_aspect = flag,
-                "game_resolution" => {
-                    settings.game_resolution = value
-                        .split_once('x')
-                        .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
-                }
-                "iso" if !value.is_empty() => settings.iso = Some(PathBuf::from(value)),
-                _ => {}
-            }
-        }
-    }
+    let settings = std::fs::read_to_string(path)
+        .map(|text| parse(&text))
+        .unwrap_or_default();
     *GAME_RESOLUTION.lock().unwrap_or_else(|e| e.into_inner()) = settings.game_resolution;
     *START_FONT.lock().unwrap_or_else(|e| e.into_inner()) = Some(settings.font());
+    settings
+}
+
+fn parse(text: &str) -> Settings {
+    let mut settings = Settings::default();
+
+    for line in text.lines() {
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let value = value.trim();
+        let number = value.parse::<u32>().ok();
+        let flag = value == "1";
+        match key.trim() {
+            "volume" => settings.volume = number.map_or(settings.volume, |v| v.min(100)),
+            "render_scale" => {
+                settings.render_scale =
+                    number.map_or(settings.render_scale, |v| v.clamp(1, super::gpu::MAX_SCALE));
+            }
+            "muted" => settings.muted = flag,
+            "show_fps" => settings.show_fps = flag,
+            "fps60" => settings.fps60 = flag,
+            "god_mode" => settings.god_mode = flag,
+            "infinite_jump" => settings.infinite_jump = flag,
+            "auto_start" => settings.auto_start = flag,
+            "text_height" => {
+                settings.text_height = number.map_or(settings.text_height, |v| {
+                    v.clamp(10, super::fonts::MAX_HEIGHT)
+                });
+            }
+            "font_face" if !value.is_empty() => settings.font_face = Some(value.to_owned()),
+            "language" if !value.is_empty() => settings.language = value.to_owned(),
+            "smooth" => settings.smooth = flag,
+            "texture_filter" => {
+                settings.texture_filter = number
+                    .filter(|&n| matches!(n, 1 | 7..=17))
+                    .unwrap_or_default();
+            }
+            "keep_aspect" => settings.keep_aspect = flag,
+            "game_resolution" => {
+                settings.game_resolution = value
+                    .split_once('x')
+                    .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+            }
+            "iso" if !value.is_empty() => settings.iso = Some(PathBuf::from(value)),
+            _ => {}
+        }
+    }
     settings
 }
 
@@ -159,15 +171,23 @@ pub fn save(settings: &Settings) {
     let Some(path) = PATH.get() else {
         return;
     };
+    if let Err(e) = std::fs::write(path, encode(settings)) {
+        log!("settings: cannot write {}: {e}", path.display());
+    }
+}
+
+fn encode(settings: &Settings) -> String {
     let resolution = settings
         .game_resolution
         .map_or_else(|| "obi.ini".to_owned(), |(w, h)| format!("{w}x{h}"));
     let mut text = format!(
-        "volume={}\nmuted={}\nshow_fps={}\nfps60={}\nauto_start={}\ntext_height={}\nrender_scale={}\nsmooth={}\ntexture_filter={}\nkeep_aspect={}\ngame_resolution={}\n",
+        "volume={}\nmuted={}\nshow_fps={}\nfps60={}\ngod_mode={}\ninfinite_jump={}\nauto_start={}\ntext_height={}\nrender_scale={}\nsmooth={}\ntexture_filter={}\nkeep_aspect={}\ngame_resolution={}\n",
         settings.volume,
         u8::from(settings.muted),
         u8::from(settings.show_fps),
         u8::from(settings.fps60),
+        u8::from(settings.god_mode),
+        u8::from(settings.infinite_jump),
         u8::from(settings.auto_start),
         settings.text_height,
         settings.render_scale,
@@ -183,7 +203,18 @@ pub fn save(settings: &Settings) {
         text.push_str(&format!("font_face={face}\n"));
     }
     text.push_str(&format!("language={}\n", settings.language));
-    if let Err(e) = std::fs::write(path, text) {
-        log!("settings: cannot write {}: {e}", path.display());
+    text
+}
+
+#[test]
+fn cheats_and_quick_controls_round_trip() {
+    let mut s = parse("fps60=1\nvolume=50\nrender_scale=13\n");
+    assert_eq!(s.render_scale, 12);
+    assert!(!s.god_mode && !s.infinite_jump);
+    for (god, jump) in [(true, false), (false, true), (true, true), (false, false)] {
+        s.god_mode = god;
+        s.infinite_jump = jump;
+        s.muted = !s.muted;
+        assert_eq!(parse(&encode(&s)), s);
     }
 }

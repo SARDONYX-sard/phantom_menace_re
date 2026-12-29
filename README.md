@@ -32,7 +32,12 @@ warning.
   alone to strafe, or hold forward or backward to steer normally. Both cheats
   prevent hard landings.
   Use ↑ and ↓ in the input box to recall the last 16 entries or return to your draft.
-  History and toggles last for the current session.
+  God mode and Infinite jump are restored at startup. Command history lasts for the current session.
+- **Status bar**: press Ctrl+Alt to release the mouse. Click a control at the bottom to
+  adjust volume, mute, switch between 30 and 60 fps, or change texture scaling.
+  The cheat menu also submits built-in game codes during play. Their original limits apply.
+- **Internal resolution**: choose 1×–12×. At 640 × 480, 12× renders at 7680 × 5760.
+  If GPU limits require a lower scale, the bar shows the actual scale first and the requested scale second.
 - **Texture scaling**: under Settings → Display, choose Scale2x for pixel art or
   Lanczos3 (2×–12×) via [pic-scale](https://github.com/awxkee/pic-scale) for smoother
   textures. These filters enlarge textures
@@ -83,7 +88,7 @@ cargo release
 ./target/release/phantom_menace_re.exe
 ```
 
-Only `phantom_menace_re.exe` needs to be copied. It includes the compatibility host, cheat list and
+Only `phantom_menace_re.exe` needs to be copied. It includes the cheat list and
 Japanese translation. Opening the cheat list writes it to `pmre_data/cache`.
 Settings and saves stay in `pmre_data` beside the executable. Put custom translations in `locales`.
 
@@ -92,7 +97,9 @@ in that same x86 process, so the campaign, timers, renderer and input can share 
 without a second executable or interprocess communication. The driver verifies the Japanese
 executable before using its function addresses. Rust allocations use mimalloc.
 
-`cargo release` copies the executable to `target/release`. Use
+`cargo release` copies the executable to `target/release`. To also install it locally,
+set the top-level `release_dir` in `test_games.json` to an absolute directory.
+Omit the field or leave it `null` to skip the extra copy. Use
 `cargo install-bin <DIR> --release --locked` to choose another destination.
 
 To test with a local ISO, run the following commands in Git Bash. The first run populates

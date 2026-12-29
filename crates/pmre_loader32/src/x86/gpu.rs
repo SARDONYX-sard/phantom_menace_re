@@ -54,6 +54,7 @@ const F_FLAT: u32 = 256;
 const F_CLEAR: u32 = 512;
 
 struct Context {
+    limits: wgpu::Limits,
     device: wgpu::Device,
     queue: wgpu::Queue,
 }
@@ -71,6 +72,7 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 /// Called by the window once its device exists.
 pub fn init(device: &wgpu::Device, queue: &wgpu::Queue) {
     let _ = CONTEXT.set(Context {
+        limits: device.limits(),
         device: device.clone(),
         queue: queue.clone(),
     });
@@ -86,9 +88,38 @@ pub fn scale() -> u32 {
     SCALE.load(Ordering::Relaxed)
 }
 
-/// Internal resolution as a multiple of the game's (1-8).
+pub const MAX_SCALE: u32 = 12;
+
+// Readback uses a single padded RGBA buffer, including remote capture.
+fn fitting_scale(requested: u32, width: u32, height: u32, limits: &wgpu::Limits) -> u32 {
+    let max = limits.max_texture_dimension_2d / width.max(height).max(1);
+    let mut k = requested.min(max).max(1);
+    while k > 1 {
+        let row = (width * k * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        if u64::from(row) * u64::from(height * k) <= limits.max_buffer_size {
+            break;
+        }
+        k -= 1;
+    }
+    k
+}
+
+#[test]
+fn scale_respects_gpu_dimensions_and_padded_readback() {
+    let mut limits = wgpu::Limits {
+        max_texture_dimension_2d: 8192,
+        max_buffer_size: 256 << 20,
+        ..Default::default()
+    };
+    assert_eq!(fitting_scale(12, 640, 480, &limits), 12);
+    assert_eq!(fitting_scale(12, 1920, 1080, &limits), 4);
+    limits.max_buffer_size = 640 * 4 * 480 * 4;
+    assert_eq!(fitting_scale(12, 640, 480, &limits), 2);
+    assert_eq!(fitting_scale(12, 641, 480, &limits), 1);
+}
+
 pub fn set_scale(scale: u32) {
-    SCALE.store(scale.clamp(1, 8), Ordering::Relaxed);
+    SCALE.store(scale.clamp(1, MAX_SCALE), Ordering::Relaxed);
 }
 
 /// Whether 3D work goes to the GPU. The first call waits a little for the
@@ -394,8 +425,7 @@ impl Renderer {
 
     /// Gives `s` a GPU copy of the current scale; a new one is marked dirty
     /// (colour) or cleared (depth).
-    fn ensure_target(&mut self, ctx: &Context, s: &mut SurfaceState, depth: bool) {
-        let scale = scale();
+    fn ensure_target(&mut self, ctx: &Context, s: &mut SurfaceState, depth: bool, scale: u32) {
         if s.gpu
             .as_ref()
             .is_some_and(|t| t.scale == scale && t.width == s.width && t.height == s.height)
@@ -1028,12 +1058,13 @@ pub fn draw(state: &DeviceState, prepared: &Prepared) {
     };
 
     with_renderer(|ctx, r| {
-        r.ensure_target(ctx, &mut t, false);
+        let k = fitting_scale(scale(), t.width, t.height, &ctx.limits);
+        r.ensure_target(ctx, &mut t, false, k);
         if t.cpu_dirty {
             r.upload(ctx, &mut t);
         }
         if let Some(z) = z.as_deref_mut() {
-            r.ensure_target(ctx, z, true);
+            r.ensure_target(ctx, z, true, k);
         }
         let Some(color) = t.gpu.as_ref() else { return };
         let depth = z
@@ -1195,7 +1226,8 @@ pub fn clear(target: &ComRef<Surface>, rects: &[D3dRect], flags: u32, color: u32
         return;
     }
     with_renderer(|ctx, r| {
-        r.ensure_target(ctx, &mut t, false);
+        let k = fitting_scale(scale(), t.width, t.height, &ctx.limits);
+        r.ensure_target(ctx, &mut t, false, k);
         let covers = rects
             .iter()
             .any(|r| r.x1 <= 0 && r.y1 <= 0 && r.x2 >= full.x2 && r.y2 >= full.y2);
@@ -1207,7 +1239,7 @@ pub fn clear(target: &ComRef<Surface>, rects: &[D3dRect], flags: u32, color: u32
             }
         }
         if let Some(z) = z.as_deref_mut() {
-            r.ensure_target(ctx, z, true);
+            r.ensure_target(ctx, z, true, k);
         }
         let Some(target) = t.gpu.as_ref() else { return };
         let depth = z

@@ -40,7 +40,98 @@ impl Plans {
         };
         out.resize(tw * th * 4, 0);
         let mut dst = ImageStoreMut::<u8, 4>::from_slice(out, tw, th)?;
-        plan.resample(&source, &mut dst)
+        plan.resample(&source, &mut dst)?;
+        protect_edges(src, w, h, k, out);
+        Ok(())
+    }
+}
+
+// Negative Lanczos lobes can leave light and dark outlines even two texels
+// away from an edge. Bound smooth regions by the nearby source colours.
+// Across sharp transitions, keep palette colours and alpha together.
+#[allow(clippy::arithmetic_side_effects)] // same dimensions as resize()
+fn protect_edges(src: &[u8], w: usize, h: usize, k: usize, out: &mut [u8]) {
+    let src = src.as_chunks::<4>().0;
+    let dst = out.as_chunks_mut::<4>().0;
+    let stride = w * k;
+    for y in 0..h {
+        let row = y * w;
+        let top = y.saturating_sub(1) * w;
+        let bottom = (y + 1).min(h - 1) * w;
+        for x in 0..w {
+            let l = x.saturating_sub(1);
+            let r = (x + 1).min(w - 1);
+            let p = src[row + x];
+            let mut lo = p;
+            let mut hi = p;
+            for base in [top, row, bottom] {
+                for q in &src[base + l..=base + r] {
+                    for c in 0..4 {
+                        lo[c] = lo[c].min(q[c]);
+                        hi[c] = hi[c].max(q[c]);
+                    }
+                }
+            }
+            let sharp = hi[3] != lo[3] || (0..3).any(|c| hi[c] - lo[c] >= 64);
+            let start = y * k * stride + x * k;
+            if sharp || lo == hi {
+                let corners = super::scale2x::corners(
+                    p,
+                    src[top + x],
+                    src[bottom + x],
+                    src[row + l],
+                    src[row + r],
+                );
+                for j in 0..k {
+                    let i = start + j * stride;
+                    let line = &mut dst[i..i + k];
+                    let side = if j < k / 2 { 0 } else { 2 };
+                    let n = k / 2 - j.min(k - 1 - j);
+                    line[..n].fill(corners[side]);
+                    line[n..k - n].fill(p);
+                    line[k - n..].fill(corners[side + 1]);
+                }
+            } else {
+                for j in 0..k {
+                    let i = start + j * stride;
+                    for q in &mut dst[i..i + k] {
+                        for c in 0..4 {
+                            q[c] = q[c].clamp(lo[c], hi[c]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn sharp_boundaries_do_not_bleed_or_ring() {
+    let mut plans = Plans::default();
+    let mut out = Vec::new();
+    let dark = [48, 64, 72, 255];
+    for light in [[200, 185, 170, 255], [0; 4]] {
+        let row = [dark, dark, dark, light, light, light];
+        let src = [row; 4];
+        for k in 2..=12 {
+            plans
+                .resize(
+                    src.as_flattened().as_flattened(),
+                    (6, 4),
+                    k,
+                    false,
+                    &mut out,
+                )
+                .unwrap();
+            for (chunk, expected) in out
+                .as_chunks::<4>()
+                .0
+                .chunks_exact(k as usize)
+                .zip(row.iter().cycle())
+            {
+                assert!(chunk.iter().all(|p| p == expected));
+            }
+        }
     }
 }
 

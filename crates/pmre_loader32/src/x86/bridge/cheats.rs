@@ -7,6 +7,63 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 pub static GOD: AtomicBool = AtomicBool::new(false);
 pub static JUMP: AtomicBool = AtomicBool::new(false);
 
+pub const CODES: &[(&str, &str)] = &[
+    ("Weapons and ammo", "i like to cheat"),
+    ("Full health", "give me life"),
+    ("Slow motion", "slowmo"),
+    ("Deadly Force push", "perfection"),
+    ("Red Force push", "but i feel so good"),
+    ("Change camera", "naughty naughty"),
+    ("Overhead view", "from above"),
+    ("Letterbox", "beyond cinema"),
+    ("Wireframe", "perf"),
+    ("Lower difficulty", "i stink"),
+    ("Minimum difficulty", "i really stink"),
+    ("Maximum difficulty", "i rule the world"),
+    ("Obi-Wan", "iamobi"),
+    ("Qui-Gon", "iamquigon"),
+    ("Captain Panaka", "iampanaka"),
+    ("Queen Amidala", "iamqueen"),
+];
+
+// Only the game thread touches the original edit control. Cancel an
+// unanswered request so it cannot fire when the player later opens a menu.
+static REQUEST: std::sync::Mutex<Option<(usize, std::time::Instant)>> = std::sync::Mutex::new(None);
+static WAITING: AtomicBool = AtomicBool::new(false);
+static PLAYING: AtomicBool = AtomicBool::new(false);
+
+pub(super) fn update_availability() {
+    PLAYING.store(player_active(), Relaxed);
+}
+
+pub fn available() -> bool {
+    PLAYING.load(Relaxed) && !WAITING.load(Relaxed)
+}
+
+pub fn request(index: usize) {
+    let mut request = REQUEST.lock().unwrap();
+    if available() && request.is_none() && index < CODES.len() {
+        *request = Some((index, std::time::Instant::now()));
+        input::inject_key(0x0e, true);
+        WAITING.store(true, Relaxed);
+    }
+}
+
+pub fn expire_request() {
+    if WAITING.load(Relaxed) {
+        let mut request = REQUEST.lock().unwrap();
+        if let Some((_, start)) = *request {
+            if start.elapsed().as_millis() >= 120 {
+                input::inject_key(0x0e, false);
+            }
+            if start.elapsed().as_secs() >= 1 {
+                *request = None;
+                WAITING.store(false, Relaxed);
+            }
+        }
+    }
+}
+
 // The original dialog copies its text into a 32-byte local including NUL.
 type Line = [u8; 32];
 
@@ -76,7 +133,21 @@ fn command(line: &Line) -> Option<&'static AtomicBool> {
 }
 
 pub(super) extern "C" fn dialog() -> u32 {
-    let event = invoke!(0x45e8d2);
+    let mut event = invoke!(0x45e8d2);
+    if WAITING.load(Relaxed)
+        && let Some((index, start)) = REQUEST.lock().unwrap().take()
+    {
+        input::inject_key(0x0e, false);
+        WAITING.store(false, Relaxed);
+        if start.elapsed().as_secs() < 1 && !matches!(event, 5 | 6) {
+            let code = CODES[index].1.as_bytes();
+            let mut line = [0u8; 32];
+            line[..code.len()].copy_from_slice(code);
+            invoke!(0x45e94c, 0, line.as_ptr() as u32);
+            event = 5; // Same submission and history path as pressing Enter.
+            log!("cheat: submitted {}", CODES[index].1);
+        }
+    }
     HISTORY.with_borrow_mut(|history| {
         match event {
             5 => {

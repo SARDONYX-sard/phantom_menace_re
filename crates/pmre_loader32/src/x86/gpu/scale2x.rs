@@ -11,6 +11,20 @@ fn similar(a: Pixel, b: Pixel) -> bool {
         && a[2].abs_diff(b[2]) <= 12
 }
 
+pub(super) fn corners(p: Pixel, up: Pixel, down: Pixel, left: Pixel, right: Pixel) -> [Pixel; 4] {
+    // Only extend a corner if opposite neighbours disagree on both axes.
+    if similar(up, down) || similar(left, right) {
+        return [p; 4];
+    }
+    let corner = |a, b| if similar(a, b) { a } else { p };
+    [
+        corner(left, up),
+        corner(right, up),
+        corner(left, down),
+        corner(right, down),
+    ]
+}
+
 pub(super) fn enlarge(bytes: &[u8], w: usize, h: usize, out: &mut Vec<u8>) {
     let (src, _) = bytes.as_chunks::<4>();
     out.resize(w * h * 16, 0);
@@ -23,18 +37,7 @@ pub(super) fn enlarge(bytes: &[u8], w: usize, h: usize, out: &mut Vec<u8>) {
             let down = src[(y + 1).min(h - 1) * w + x];
             let left = src[row + x.saturating_sub(1)];
             let right = src[row + (x + 1).min(w - 1)];
-            // Only extend a corner if opposite neighbours disagree on both axes.
-            let corner = |a, b| if similar(a, b) { a } else { p };
-            let [a, b, c, d] = if similar(up, down) || similar(left, right) {
-                [p; 4]
-            } else {
-                [
-                    corner(left, up),
-                    corner(right, up),
-                    corner(left, down),
-                    corner(right, down),
-                ]
-            };
+            let [a, b, c, d] = corners(p, up, down, left, right);
             let i = row * 4 + x * 2;
             dst[i] = a;
             dst[i + 1] = b;

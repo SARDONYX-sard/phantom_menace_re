@@ -8,7 +8,7 @@ target = "i686-pc-windows-msvc"
 rustflags = ["-C", "target-feature=+crt-static"]
 
 [alias]
-release = "install-bin target/release --release --locked"
+release = "install-bin target/release --local-copy --release --locked"
 # `cargo xtask <command>`: analysis tasks (see xtask/src/main.rs).
 xtask = "run --release -p xtask --"
 # `cargo install-bin <dir> [--release] [cargo args...]`: build

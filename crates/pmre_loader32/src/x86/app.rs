@@ -3,11 +3,13 @@
 
 use eframe::egui;
 
+use super::bridge::cheats::{GOD, JUMP};
 use super::dsound;
 use super::i18n::{self, tr, trf};
 use super::log::recent_lines;
 use super::present::{self, GameState};
 use super::settings::{self, Settings};
+use std::sync::atomic::Ordering::Relaxed;
 
 pub struct LoaderApp {
     remote: super::remote::Remote,
@@ -51,7 +53,216 @@ enum Confirm {
     Open(std::path::PathBuf),
 }
 
+fn cheat_switches(ui: &mut egui::Ui) {
+    for (name, flag) in [("God mode", &GOD), ("Infinite jump", &JUMP)] {
+        let mut on = flag.load(Relaxed);
+        if ui.checkbox(&mut on, tr(name)).changed() {
+            flag.store(on, Relaxed);
+        }
+    }
+}
+
+fn filter_label(id: u32) -> String {
+    match id {
+        1 => "Scale2x".into(),
+        7..=17 => format!("Lanczos3 {}×", id.saturating_sub(5)),
+        _ => tr("Off"),
+    }
+}
+
+fn filters(ui: &mut egui::Ui, s: &mut Settings) {
+    for id in [0, 1].into_iter().chain(7..=17) {
+        if ui
+            .selectable_value(&mut s.texture_filter, id, filter_label(id))
+            .clicked()
+        {
+            ui.close();
+        }
+    }
+}
+
+fn resolutions(ui: &mut egui::Ui, s: &mut Settings) {
+    egui::Grid::new("resolution-grid")
+        .num_columns(4)
+        .show(ui, |ui| {
+            for scale in 1..=super::gpu::MAX_SCALE {
+                ui.selectable_value(&mut s.render_scale, scale, format!("{scale}×"));
+                if scale.is_multiple_of(4) {
+                    ui.end_row();
+                }
+            }
+        });
+}
+
+fn cheat_menu(ui: &mut egui::Ui, enabled: bool) {
+    use super::bridge::cheats;
+    cheat_switches(ui);
+    ui.separator();
+    ui.add_enabled_ui(enabled && cheats::available(), |ui| {
+        egui::ScrollArea::vertical()
+            .max_height(290.0)
+            .show(ui, |ui| {
+                for (i, &(label, code)) in cheats::CODES.iter().enumerate() {
+                    if ui
+                        .selectable_label(false, tr(label))
+                        .on_hover_text(code)
+                        .clicked()
+                    {
+                        cheats::request(i);
+                        ui.close();
+                    }
+                }
+            });
+    });
+}
+
+fn quick_control(
+    ui: &mut egui::Ui,
+    label: String,
+    hint: &str,
+    color: egui::Color32,
+    show: impl FnOnce(&mut egui::Ui),
+) {
+    let button = ui
+        .add(
+            egui::Button::new(egui::RichText::new(label).color(color).size(12.0))
+                .fill(color.gamma_multiply(0.16))
+                .corner_radius(8.0),
+        )
+        .on_hover_ui(|ui| {
+            ui.label(tr(hint));
+        });
+    egui::Popup::from_toggle_button_response(&button)
+        .align(egui::RectAlign::TOP)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.vertical(|ui| {
+                ui.strong(tr(hint));
+                show(ui);
+            });
+        });
+}
+
 impl LoaderApp {
+    // The game dialog also changes these flags between UI frames.
+    fn sync_cheats(&mut self) {
+        self.settings.god_mode = GOD.load(Relaxed);
+        self.settings.infinite_jump = JUMP.load(Relaxed);
+    }
+
+    fn status_bar(&mut self, ui: &mut egui::Ui, state: &GameState) {
+        use egui::Color32;
+        let running = *state == GameState::Running && !present::paused();
+        let s = &mut self.settings;
+        egui::Panel::bottom("quick-controls")
+            .exact_size(28.0)
+            .show(ui, |ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let volume = if s.muted {
+                            tr("Mute")
+                        } else {
+                            format!("{} {}%", tr("Volume"), s.volume)
+                        };
+                        quick_control(
+                            ui,
+                            volume,
+                            "Volume",
+                            Color32::from_rgb(145, 205, 255),
+                            |ui| {
+                                ui.checkbox(&mut s.muted, tr("Mute"));
+                                if ui
+                                    .add(egui::Slider::new(&mut s.volume, 0..=100).suffix("%"))
+                                    .changed()
+                                {
+                                    s.muted = false;
+                                }
+                            },
+                        );
+                        let fps = if running && s.show_fps {
+                            format!("{:.0} fps", self.fps)
+                        } else if s.fps60 {
+                            tr("60 fps")
+                        } else {
+                            tr("30 fps")
+                        };
+                        quick_control(
+                            ui,
+                            fps,
+                            "Frame rate",
+                            Color32::from_rgb(124, 220, 174),
+                            |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.selectable_value(&mut s.fps60, false, tr("30 fps"));
+                                    ui.selectable_value(&mut s.fps60, true, tr("60 fps"));
+                                });
+                            },
+                        );
+                        if ui.available_width() > 320.0 {
+                            let label = if s.texture_filter == 0 {
+                                tr("Texture scaling")
+                            } else {
+                                filter_label(s.texture_filter)
+                            };
+                            quick_control(
+                                ui,
+                                label,
+                                "Texture scaling",
+                                Color32::from_rgb(123, 213, 220),
+                                |ui| filters(ui, s),
+                            );
+                        }
+                        if ui.available_width() > 195.0 {
+                            let k = s.render_scale;
+                            let label = match present::latest_gpu_frame() {
+                                Some(frame) if frame.render_scale != k as usize => {
+                                    format!("{}× / {k}×", frame.render_scale)
+                                }
+                                _ => format!("{k}×"),
+                            };
+                            quick_control(
+                                ui,
+                                label,
+                                "Internal resolution",
+                                Color32::from_rgb(193, 167, 255),
+                                |ui| resolutions(ui, s),
+                            );
+                        }
+                        let god = GOD.load(Relaxed);
+                        let jump = JUMP.load(Relaxed);
+                        let cheats = match (god, jump) {
+                            (true, true) => format!("{} · {}", tr("God mode"), tr("Infinite jump")),
+                            (true, false) => tr("God mode"),
+                            (false, true) => tr("Infinite jump"),
+                            _ => tr("Cheats"),
+                        };
+                        let tint = if god || jump {
+                            Color32::from_rgb(255, 202, 114)
+                        } else {
+                            ui.visuals().text_color()
+                        };
+                        quick_control(ui, cheats, "Cheats", tint, |ui| {
+                            cheat_menu(ui, running && !self.remote.controlled())
+                        });
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            if ui.available_width() > 70.0 {
+                                let status = match state {
+                                    GameState::Idle => tr("no game"),
+                                    GameState::Preparing => tr("preparing"),
+                                    GameState::Running if present::paused() => tr("paused"),
+                                    GameState::Running => tr("running"),
+                                    GameState::Exited(code) => trf("exited (code {})", &[code]),
+                                    GameState::Failed(e) => trf("failed: {}", &[e]),
+                                };
+                                ui.add(egui::Label::new(status).truncate());
+                            }
+                        });
+                    });
+                });
+            });
+    }
+
     pub fn new(cc: &eframe::CreationContext<'_>, settings: Settings, scripted: bool) -> Self {
         let text_asked = settings.font();
         i18n::install_fonts(&cc.egui_ctx);
@@ -264,16 +475,7 @@ impl LoaderApp {
 
                     ui.label(tr("Cheats"));
                     ui.vertical(|ui| {
-                        use super::bridge::cheats::{GOD, JUMP};
-                        use std::sync::atomic::Ordering::Relaxed;
-                        ui.horizontal(|ui| {
-                            for (name, flag) in [("God mode", &GOD), ("Infinite jump", &JUMP)] {
-                                let mut on = flag.load(Relaxed);
-                                if ui.checkbox(&mut on, tr(name)).changed() {
-                                    flag.store(on, Relaxed);
-                                }
-                            }
-                        });
+                        ui.horizontal(cheat_switches);
                         if ui.button(tr("Open cheat list")).clicked()
                             && let Some(data) = super::data_dir()
                         {
@@ -330,11 +532,9 @@ impl LoaderApp {
                 ui.heading(tr("Display"));
                 grid(ui, "display", &mut |ui| {
                     ui.label(tr("Internal resolution"));
-                    ui.horizontal(|ui| {
-                        for scale in 1..=4 {
-                            ui.radio_value(&mut s.render_scale, scale, format!("{scale}x"));
-                        }
-                    });
+                    egui::ComboBox::from_id_salt("internal-resolution")
+                        .selected_text(format!("{}×", s.render_scale))
+                        .show_ui(ui, |ui| resolutions(ui, s));
                     ui.end_row();
                     ui.label("");
                     ui.small(tr(
@@ -343,30 +543,9 @@ impl LoaderApp {
                     ui.end_row();
 
                     ui.label(tr("Texture scaling"));
-                    let off = tr("Off");
-                    let labels = [
-                        (0, off.as_str()),
-                        (1, "Scale2x"),
-                        (7, "Lanczos3 2×"),
-                        (8, "Lanczos3 3×"),
-                        (9, "Lanczos3 4×"),
-                        (10, "Lanczos3 5×"),
-                        (11, "Lanczos3 6×"),
-                        (12, "Lanczos3 7×"),
-                        (13, "Lanczos3 8×"),
-                        (14, "Lanczos3 9×"),
-                        (15, "Lanczos3 10×"),
-                        (16, "Lanczos3 11×"),
-                        (17, "Lanczos3 12×"),
-                    ];
-                    let selected = labels.iter().find(|(id, _)| *id == s.texture_filter);
                     egui::ComboBox::from_id_salt("texture-filter")
-                        .selected_text(selected.map_or(off.as_str(), |&(_, name)| name))
-                        .show_ui(ui, |ui| {
-                            for (id, name) in labels {
-                                ui.selectable_value(&mut s.texture_filter, id, name);
-                            }
-                        });
+                        .selected_text(filter_label(s.texture_filter))
+                        .show_ui(ui, |ui| filters(ui, s));
                     ui.end_row();
                     ui.label(tr("Scaling"));
                     ui.horizontal(|ui| {
@@ -693,6 +872,7 @@ impl LoaderApp {
 
     /// Ends this process and starts the loader again (see `relaunch`).
     fn relaunch(&mut self, ctx: &egui::Context, iso: Option<&std::path::Path>) {
+        self.sync_cheats();
         settings::save(&self.settings);
         let window = ctx.input(|i| {
             let vp = i.viewport();
@@ -840,6 +1020,7 @@ impl eframe::App for LoaderApp {
         {
             self.remote.smoke_test();
         }
+        super::bridge::cheats::expire_request();
         self.remote.poll(&ctx, &state);
         if self.remote.open {
             self.remote.window(&ctx, &state);
@@ -900,48 +1081,21 @@ impl eframe::App for LoaderApp {
                     return;
                 }
                 self.controls(ui, &state);
-                ui.separator();
-                ui.label(match &state {
-                    GameState::Idle => tr("no game"),
-                    GameState::Preparing => tr("preparing"),
-                    GameState::Running if present::paused() => tr("paused"),
-                    GameState::Running => tr("running"),
-                    GameState::Exited(code) => trf("exited (code {})", &[code]),
-                    GameState::Failed(e) => trf("failed: {}", &[e]),
-                });
-                if state == GameState::Running && self.settings.show_fps && !present::paused() {
-                    ui.separator();
-                    ui.label(format!("{:.0} fps", self.fps));
-                }
                 if self.mouse_captured {
                     ui.separator();
                     ui.label(tr("Mouse captured: Ctrl+Alt to release"));
-                }
-                if !guest {
-                    use super::bridge::cheats::{GOD, JUMP};
-                    use std::sync::atomic::Ordering::Relaxed;
-                    for (name, flag) in [("God mode", &GOD), ("Infinite jump", &JUMP)] {
-                        if flag.load(Relaxed) {
-                            ui.strong(tr(name));
-                        }
-                    }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.toggle_value(&mut self.show_settings, tr("Settings"));
                     if !self.scripted {
                         self.remote.button(ui);
                     }
-                    let label = if self.settings.muted {
-                        tr("Unmute")
-                    } else {
-                        tr("Mute")
-                    };
-                    if ui.button(label).clicked() {
-                        self.settings.muted = !self.settings.muted;
-                    }
                 });
             });
         });
+        if !guest {
+            self.status_bar(ui, &state);
+        }
         if let Some((w, h)) = super::script::take_resize() {
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(w, h)));
         }
@@ -1067,6 +1221,7 @@ impl eframe::App for LoaderApp {
         }
         self.remote.send_input(focused);
 
+        self.sync_cheats();
         // Whatever changed this frame (the settings window, the start
         // screen, the status bar) is written once it differs from the file.
         if self.settings != self.saved && !self.scripted {

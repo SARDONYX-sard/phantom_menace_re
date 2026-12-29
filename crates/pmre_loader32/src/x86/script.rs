@@ -13,6 +13,7 @@
 //! 45   shot frames/a.png  # the latest game frame as PNG
 //! 46   gui  frames/w.png  # the whole window as PNG
 //! 47   settings           # open the settings window
+//! 47.5 cheat give me life # submit a status-bar cheat in play
 //! 48   mouse 40 -20       # relative mouse motion
 //! 49   click              # left button (`click 1`: right; optional hold ms)
 //! 49.2 point 320 240      # window mouse message at game pixel (x, y)
@@ -67,6 +68,7 @@ enum Action {
     Gui(PathBuf),
     /// Opens the settings window.
     Settings,
+    Cheat(usize),
     Pause(bool),
     Resize(f32, f32),
     Mouse {
@@ -157,6 +159,13 @@ fn parse(text: &str) -> Result<Vec<Step>, String> {
             }
             Some("gui") => Action::Gui(words.next().ok_or_else(|| err("gui needs a path"))?.into()),
             Some("settings") => Action::Settings,
+            Some("cheat") => {
+                let index = super::bridge::cheats::CODES
+                    .iter()
+                    .position(|(_, value)| value.split_whitespace().eq(words.clone()))
+                    .ok_or_else(|| err("unknown cheat"))?;
+                Action::Cheat(index)
+            }
             Some("mouse") => {
                 let mut delta = || {
                     words
@@ -314,6 +323,7 @@ pub fn start(path: &Path) -> Result<(), String> {
                         OPEN_SETTINGS.store(true, std::sync::atomic::Ordering::Relaxed);
                         present::wake_window();
                     }
+                    Action::Cheat(index) => super::bridge::cheats::request(index),
                     Action::Pause(paused) => present::set_paused(paused),
                     Action::Resize(w, h) => {
                         *RESIZE.lock().unwrap_or_else(|e| e.into_inner()) = Some((w, h));
