@@ -11,15 +11,13 @@ publish.workspace      = true
 name = "phantom_menace_re"
 path = "src/main.rs"
 
-[dependencies]
-mimalloc.workspace = true
-
 [build-dependencies]
 serde_json.workspace  = true
 image                 = { workspace = true, features = ["ico"] }
 winresource.workspace = true
 
 [target.'cfg(all(windows, target_arch = "x86"))'.dependencies]
+mimalloc               = { workspace = true, optional = true }
 pic-scale.workspace    = true
 arrayvec.workspace     = true
 pmre_image.workspace   = true
@@ -64,5 +62,7 @@ windows-sys = { workspace = true, features = [
 workspace = true
 
 [features]
+default      = ["mimalloc"]
+mimalloc     = ["dep:mimalloc"]
 heap-profile = []
 remote-smoke = []

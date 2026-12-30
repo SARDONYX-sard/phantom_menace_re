@@ -36,7 +36,7 @@ fn items() -> u64 {
     (words() >> 19) & ITEMS
 }
 
-fn replace_items(original: u64, value: u64) -> u64 {
+const fn replace_items(original: u64, value: u64) -> u64 {
     (original & !(ITEMS << 19)) | ((value & ITEMS) << 19)
 }
 
@@ -255,26 +255,34 @@ pub(super) extern "C" fn paused_frame() -> u32 {
     invoke!(0x45f4a9)
 }
 
-#[test]
-fn inventory_pages_cover_each_item_once() {
-    for owned in [ITEMS, ITEMS & 0x3aaaaaaab, 0xffff, 0] {
-        let mut seen = 0;
-        for page in 0..3 {
-            let mask = page_mask(owned, page);
-            assert!(mask.count_ones() <= SLOTS);
-            assert_eq!(mask & seen, 0);
-            seen |= mask;
-        }
-        assert_eq!(seen, owned);
-    }
-}
-
-#[test]
-fn repeat_grants_preserve_unrelated_flags() {
-    for original in [0, u64::MAX, 0xdeadbeef12345678] {
+// Repeat grants preserve unrelated flags.
+const _: () = {
+    const fn check(original: u64) {
         let full = replace_items(original, ITEMS);
-        assert_eq!(full, original | (ITEMS << 19));
-        assert_eq!(replace_items(full, ITEMS), full);
-        assert_eq!(replace_items(full, original >> 19), original);
+        assert!(full == original | (ITEMS << 19));
+        assert!(replace_items(full, ITEMS) == full);
+        assert!(replace_items(full, original >> 19) == original);
+    }
+    check(0);
+    check(u64::MAX);
+    check(0xdeadbeef12345678);
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inventory_pages_cover_each_item_once() {
+        for owned in [ITEMS, ITEMS & 0x3aaaaaaab, 0xffff, 0] {
+            let mut seen = 0;
+            for page in 0..3 {
+                let mask = page_mask(owned, page);
+                assert!(mask.count_ones() <= SLOTS);
+                assert_eq!(mask & seen, 0);
+                seen |= mask;
+            }
+            assert_eq!(seen, owned);
+        }
     }
 }

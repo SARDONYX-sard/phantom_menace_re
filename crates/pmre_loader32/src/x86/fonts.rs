@@ -413,15 +413,6 @@ pub fn subtitle_face(name: &str) -> Option<eframe::egui::FontData> {
     }
 }
 
-#[test]
-fn selected_collection_face() {
-    for name in ["MS UI Gothic", "BIZ UDP明朝 Medium", "Meiryo UI"] {
-        if installed_faces().iter().any(|n| n == name) {
-            assert!(subtitle_face(name).is_some(), "{name}");
-        }
-    }
-}
-
 /// Installed font faces with Japanese characters, by name (for the
 /// settings window; vertical `@` faces and names without a Shift-JIS form
 /// left out).
@@ -549,5 +540,19 @@ pub fn ensure(cache: &Path, font: &Font) -> Result<(), String> {
             "Fontmake.dll did not write SYSFONT.{}",
             missing.join(", .")
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selected_collection_face() {
+        for name in ["MS UI Gothic", "BIZ UDP明朝 Medium", "Meiryo UI"] {
+            if installed_faces().iter().any(|n| n == name) {
+                assert!(subtitle_face(name).is_some(), "{name}");
+            }
+        }
     }
 }

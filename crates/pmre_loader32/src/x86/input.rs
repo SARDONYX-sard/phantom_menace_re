@@ -362,34 +362,6 @@ impl GameModifiers {
     }
 }
 
-#[test]
-fn release_chord_consumes_both_edges_and_preserves_single_taps() {
-    let now = Instant::now();
-    let mut m = GameModifiers::new();
-    for key in [1, 2] {
-        assert_eq!(m.update(key, true, true, now), 0);
-        assert_eq!(m.update(3, true, false, now), 0);
-        assert_eq!(m.update(key, true, false, now), 0);
-        assert_eq!(m.update(0, true, false, now), 0);
-        assert_eq!(m.update(key, true, true, now), 0);
-        assert_eq!(m.update(0, true, true, now), key);
-        assert_eq!(m.update(0, true, true, now), 0);
-        assert_eq!(m.update(key, true, true, now), 0);
-        assert_eq!(
-            m.update(
-                key,
-                true,
-                true,
-                now.checked_add(GameModifiers::GRACE).unwrap()
-            ),
-            key
-        );
-        assert_eq!(m.update(key, false, false, now), 0);
-        assert_eq!(m.update(key, true, false, now), 0);
-        assert_eq!(m.update(0, true, false, now), 0);
-    }
-}
-
 /// Takes the window's input events for this frame. `capture` says whether
 /// the game should receive the keyboard (the window is focused), `mouse`
 /// whether it has the mouse (captured by a click).
@@ -554,4 +526,37 @@ pub(super) fn dik_for(key: egui::Key) -> Option<u8> {
         K::Delete => 0xD3,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_chord_consumes_both_edges_and_preserves_single_taps() {
+        let now = Instant::now();
+        let mut m = GameModifiers::new();
+        for key in [1, 2] {
+            assert_eq!(m.update(key, true, true, now), 0);
+            assert_eq!(m.update(3, true, false, now), 0);
+            assert_eq!(m.update(key, true, false, now), 0);
+            assert_eq!(m.update(0, true, false, now), 0);
+            assert_eq!(m.update(key, true, true, now), 0);
+            assert_eq!(m.update(0, true, true, now), key);
+            assert_eq!(m.update(0, true, true, now), 0);
+            assert_eq!(m.update(key, true, true, now), 0);
+            assert_eq!(
+                m.update(
+                    key,
+                    true,
+                    true,
+                    now.checked_add(GameModifiers::GRACE).unwrap()
+                ),
+                key
+            );
+            assert_eq!(m.update(key, false, false, now), 0);
+            assert_eq!(m.update(key, true, false, now), 0);
+            assert_eq!(m.update(0, true, false, now), 0);
+        }
+    }
 }

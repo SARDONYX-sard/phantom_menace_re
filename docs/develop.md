@@ -24,7 +24,6 @@ Use `cargo install-bin <DIR> --release --locked` to choose a different destinati
 The Japanese `WMAIN.EXE` and its DLLs use 32-bit pointers and callbacks.
 The loader verifies the executable and maps the game into the same x86 process
 as the Rust driver. The campaign, timers, renderer and input share game state.
-Rust allocations use mimalloc.
 
 The loader recreates the installed files and registry in memory and implements
 the DirectDraw, Direct3D 6, DirectSound and DirectInput calls the game uses.
@@ -70,6 +69,14 @@ printf '%s\n' '92 gui out/verify/live92.png' '94 key UP 2600' '97 gui out/verify
 ```
 
 ## Diagnostics
+
+The Windows build enables the `mimalloc` feature by default. The optional
+`heap-profile` feature counts allocations with either allocator.
+
+| Rust allocator | Normal build | With allocation counters |
+|---|---|---|
+| mimalloc | `cargo release` | `cargo release --features heap-profile` |
+| System | `cargo release --no-default-features` | `cargo release --no-default-features --features heap-profile` |
 
 Build the diagnostic version with the following command.
 

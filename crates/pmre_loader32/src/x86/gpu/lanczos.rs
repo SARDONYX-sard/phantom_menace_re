@@ -105,54 +105,59 @@ fn protect_edges(src: &[u8], w: usize, h: usize, k: usize, out: &mut [u8]) {
     }
 }
 
-#[test]
-fn sharp_boundaries_do_not_bleed_or_ring() {
-    let mut plans = Plans::default();
-    let mut out = Vec::new();
-    let dark = [48, 64, 72, 255];
-    for light in [[200, 185, 170, 255], [0; 4]] {
-        let row = [dark, dark, dark, light, light, light];
-        let src = [row; 4];
-        for k in 2..=12 {
-            plans
-                .resize(
-                    src.as_flattened().as_flattened(),
-                    (6, 4),
-                    k,
-                    false,
-                    &mut out,
-                )
-                .unwrap();
-            for (chunk, expected) in out
-                .as_chunks::<4>()
-                .0
-                .chunks_exact(k as usize)
-                .zip(row.iter().cycle())
-            {
-                assert!(chunk.iter().all(|p| p == expected));
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sharp_boundaries_do_not_bleed_or_ring() {
+        let mut plans = Plans::default();
+        let mut out = Vec::new();
+        let dark = [48, 64, 72, 255];
+        for light in [[200, 185, 170, 255], [0; 4]] {
+            let row = [dark, dark, dark, light, light, light];
+            let src = [row; 4];
+            for k in 2..=12 {
+                plans
+                    .resize(
+                        src.as_flattened().as_flattened(),
+                        (6, 4),
+                        k,
+                        false,
+                        &mut out,
+                    )
+                    .unwrap();
+                for (chunk, expected) in out
+                    .as_chunks::<4>()
+                    .0
+                    .chunks_exact(k as usize)
+                    .zip(row.iter().cycle())
+                {
+                    assert!(chunk.iter().all(|p| p == expected));
+                }
             }
         }
     }
-}
 
-#[test]
-fn reuses_plan_and_output_and_handles_transparency() {
-    let mut plans = Plans::default();
-    let mut out = Vec::new();
-    let src = [255; 64];
-    for k in (2..=12).chain([12]) {
-        plans.resize(&src, (4, 4), k, false, &mut out).unwrap();
-        assert_eq!(
-            out.len(),
-            64usize
-                .saturating_mul(k as usize)
-                .saturating_mul(k as usize)
-        );
-        assert!(out.iter().all(|&v| v >= 254));
+    #[test]
+    fn reuses_plan_and_output_and_handles_transparency() {
+        let mut plans = Plans::default();
+        let mut out = Vec::new();
+        let src = [255; 64];
+        for k in (2..=12).chain([12]) {
+            plans.resize(&src, (4, 4), k, false, &mut out).unwrap();
+            assert_eq!(
+                out.len(),
+                64usize
+                    .saturating_mul(k as usize)
+                    .saturating_mul(k as usize)
+            );
+            assert!(out.iter().all(|&v| v >= 254));
+        }
+        assert_eq!(plans.cache.len(), 11);
+        let ptr = out.as_ptr();
+        plans.resize(&[0; 64], (4, 4), 12, true, &mut out).unwrap();
+        assert_eq!(ptr, out.as_ptr());
+        assert!(out.as_chunks::<4>().0.iter().all(|p| p[3] == 0));
     }
-    assert_eq!(plans.cache.len(), 11);
-    let ptr = out.as_ptr();
-    plans.resize(&[0; 64], (4, 4), 12, true, &mut out).unwrap();
-    assert_eq!(ptr, out.as_ptr());
-    assert!(out.as_chunks::<4>().0.iter().all(|p| p[3] == 0));
 }

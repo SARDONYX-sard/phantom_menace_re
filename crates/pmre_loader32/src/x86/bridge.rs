@@ -63,6 +63,8 @@ pub fn install(exe: &Module) -> Result<(), String> {
         let damage = cheats::damage as *const () as u32;
         let border = subtitles::border as *const () as u32;
         for (address, original, target) in [
+            (0x4048f3, 0x40e42a, draw_distance as *const () as u32),
+            (0x404f29, 0x40e42a, draw_distance as *const () as u32),
             (0x4318f0, 0x46b255u32, subtitles::shadow as *const () as u32),
             (0x431983, 0x46b255, border),
             (0x4319b4, 0x46b255, border),
@@ -79,6 +81,16 @@ pub fn install(exe: &Module) -> Result<(), String> {
                 0x44adf3,
                 0x44e800,
                 controller::grab_object as *const () as u32,
+            ),
+            (
+                0x4505b0,
+                0x464efe,
+                controller::turret_axis as *const () as u32,
+            ),
+            (
+                0x450656,
+                0x464efe,
+                controller::turret_axis as *const () as u32,
             ),
             (0x465776, 0x4654da, controller::bindings as *const () as u32),
             (
@@ -199,6 +211,71 @@ macro_rules! invoke {
         f($($arg),*)
     }};
     (@word $arg:expr) => { u32 };
+}
+
+pub const DEFAULT_DISTANCE: u32 = 200;
+pub const MAX_DISTANCE: u32 = 400;
+static DISTANCE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(DEFAULT_DISTANCE);
+
+pub fn set_draw_distance(percent: u32) {
+    DISTANCE.store(
+        percent.clamp(100, MAX_DISTANCE),
+        std::sync::atomic::Ordering::Relaxed,
+    );
+}
+
+// The native sector pass clamps its radius to 2..=64 before squaring it.
+// Keep the same upper bound in both world traversal paths.
+const fn scaled_radius(original: u32, percent: u32) -> u32 {
+    if original >= 64 || percent <= 100 {
+        return original;
+    }
+    let scaled = original
+        .saturating_mul(percent)
+        .saturating_add(50)
+        .saturating_div(100);
+    if scaled > 64 { 64 } else { scaled }
+}
+
+thread_local! {
+    static FOG_RANGE: std::cell::Cell<(u32, u32)> = const { std::cell::Cell::new((100, 0)) };
+}
+
+// Table fog is also used by deferred draws. Read the current frame's
+// range once per draw, keeping the Direct3D state unchanged.
+pub(super) fn fog_range(start: f32, end: f32) -> [f32; 2] {
+    let (percent, radius) = FOG_RANGE.get();
+    if percent > 100 && start >= 0. && end > start && end < radius as f32 {
+        let far = (end * percent as f32 / 100.).min(radius as f32);
+        [start * (far / end), far]
+    } else {
+        [start, end]
+    }
+}
+
+extern "C" fn draw_distance(world: u32, zone: u32) -> u32 {
+    // Preserve zone transitions and leave the separate emitter query alone.
+    let radius = invoke!(0x40e42a, world, zone);
+    let percent = DISTANCE.load(std::sync::atomic::Ordering::Relaxed);
+    if percent == 100 || !super::gamepad::controls::enabled() {
+        return radius;
+    }
+    let extended = scaled_radius(radius, percent);
+    FOG_RANGE.set((percent, extended));
+    // 0x419800 rebuilds the vertex fog interval immediately before the
+    // sector pass. Extend only this frame's copy, never the level data.
+    // Otherwise newly visible geometry is already completely fogged.
+    if get(0x5bdc7c) != 0 {
+        let start = f32::from_bits(get(0x5bdcd4));
+        let end = f32::from_bits(get(0x5bdcbc));
+        let [near, far] = fog_range(start, end);
+        if far > end {
+            set(0x5bdcd4, near.to_bits());
+            set(0x5bdcbc, far.to_bits());
+            set(0x5bdccc, (far - near).to_bits());
+        }
+    }
+    extended
 }
 
 // The verified Japanese renderer uses fixed pools with independent limits.
@@ -544,6 +621,7 @@ fn perform(op: Op, arg: u32) -> u32 {
         Blend => set(0x86aedc, arg),
         RestoreDelta => set(DT, arg),
         Events => {
+            FOG_RANGE.set((100, 0));
             invoke!(0x43f689);
             return get(PAUSED);
         }
@@ -563,6 +641,7 @@ fn perform(op: Op, arg: u32) -> u32 {
             invoke!(0x475a45);
         }
         Present => {
+            FOG_RANGE.set((100, 0));
             invoke!(0x484d41);
             invoke!(0x46c009);
             invoke!(0x475ab1);
@@ -570,3 +649,11 @@ fn perform(op: Op, arg: u32) -> u32 {
     }
     0
 }
+
+const _: () = {
+    assert!(scaled_radius(17, 100) == 17);
+    assert!(scaled_radius(17, 150) == 26);
+    assert!(scaled_radius(17, 200) == 34);
+    assert!(scaled_radius(32, 400) == 64);
+    assert!(scaled_radius(0, 200) == 0);
+};

@@ -7,6 +7,16 @@
 // and u64 -> u32 casts deliberately take the low half of a split value.
 #![allow(clippy::cast_possible_truncation)]
 
+// Prefer mimalloc on Windows. Profiling wraps whichever allocator was selected.
+#[cfg(feature = "mimalloc")]
+use mimalloc::MiMalloc as Allocator;
+#[cfg(not(feature = "mimalloc"))]
+use std::alloc::System as Allocator;
+
+#[cfg(not(feature = "heap-profile"))]
+#[global_allocator]
+static HEAP: Allocator = Allocator;
+
 mod app;
 mod bridge;
 mod com;
@@ -234,6 +244,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     // Scripted runs are tests: they stay silent.
     let scripted = args.script.is_some();
     dsound::set_master(settings.volume, settings.muted || scripted);
+    bridge::set_draw_distance(settings.draw_distance);
     gpu::set_scale(settings.render_scale);
     tweaks::set_fps60(settings.fps60);
     if args.software {

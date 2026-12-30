@@ -7,7 +7,7 @@ use crate::x86::{
 };
 use std::time::{Duration, Instant};
 
-pub(super) fn mask(p: Pad) -> u16 {
+pub(super) fn mask(p: Pad) -> u32 {
     let direction = match p.pov {
         0 => 1,
         4500 => 3,
@@ -19,24 +19,28 @@ pub(super) fn mask(p: Pad) -> u16 {
         31500 => 9,
         _ => 0,
     };
-    (p.buttons as u16 & 0xfff) | (direction << 12)
+    (p.buttons & 0xfff) | (direction << 12) | ((p.buttons & 0x3000) << 4)
 }
 
 impl Profile {
-    fn singles(&self) -> impl Iterator<Item = (u16, usize)> + '_ {
+    fn singles(&self) -> impl Iterator<Item = (u32, usize)> + '_ {
         self.buttons
             .iter()
             .chain(&self.dpad)
+            .chain(&self.extra)
             .enumerate()
             .map(|(i, &a)| (1 << i, usize::from(a)))
     }
     pub(super) fn valid_chords(&self) -> bool {
         self.chords[0] == 0
             && self.chords.iter().enumerate().all(|(i, &mask)| {
-                mask == 0 || (mask.count_ones() > 1 && !self.chords[..i].contains(&mask))
+                mask == 0
+                    || (mask < (1 << NAMES.len())
+                        && mask.count_ones() > 1
+                        && !self.chords[..i].contains(&mask))
             })
     }
-    fn owner(&self, mask: u16) -> Option<usize> {
+    fn owner(&self, mask: u32) -> Option<usize> {
         if mask == 0 {
             return None;
         }
@@ -47,27 +51,31 @@ impl Profile {
             self.chords.iter().position(|&m| m == mask)
         }
     }
-    fn clear(&mut self, mask: u16) {
+    fn clear(&mut self, mask: u32) {
         if mask.is_power_of_two() {
             let i = mask.trailing_zeros() as usize;
             if i < 12 {
                 self.buttons[i] = 0;
-            } else {
+            } else if i < 16 {
                 self.dpad[i.wrapping_sub(12)] = 0;
+            } else {
+                self.extra[i.wrapping_sub(16)] = 0;
             }
         } else if let Some(id) = self.owner(mask) {
             self.chords[id] = 0;
         }
     }
-    fn bind(&mut self, id: usize, old: u16, new: u16) {
+    fn bind(&mut self, id: usize, old: u32, new: u32) {
         self.clear(old);
         self.clear(new);
         if new.is_power_of_two() {
             let i = new.trailing_zeros() as usize;
             if i < 12 {
                 self.buttons[i] = id as u8;
-            } else {
+            } else if i < 16 {
                 self.dpad[i.wrapping_sub(12)] = id as u8;
+            } else {
+                self.extra[i.wrapping_sub(16)] = id as u8;
             }
         } else {
             self.chords[id] = new;
@@ -81,19 +89,50 @@ impl Profile {
 const WINDOW: Duration = Duration::from_millis(75);
 #[derive(Default)]
 pub(super) struct Resolver {
-    started: [Option<Instant>; 16],
-    consumed: u16,
-    fired: u16,
+    started: [Option<Instant>; NAMES.len()],
+    consumed: u32,
+    fired: u32,
     active: u32,
 }
 impl Resolver {
-    pub(super) fn update(&mut self, p: &Profile, held: u16, now: Instant) -> u32 {
+    pub(super) fn update(&mut self, p: &Profile, held: u32, now: Instant) -> u32 {
+        self.resolve(&p.chords, p.singles(), held, now)
+    }
+
+    pub(super) fn navigation(&mut self, masks: [u32; 4], held: u32, now: Instant) -> u32 {
+        // Each slot has its own action ID, including alternate chords.
+        let mut chords = [0; 5];
+        for (slot, mask) in chords[1..].iter_mut().zip(masks) {
+            if mask.count_ones() > 1 {
+                *slot = mask;
+            }
+        }
+        let singles = (0..NAMES.len()).map(|i| {
+            let bit = 1 << i;
+            (
+                bit,
+                masks
+                    .iter()
+                    .position(|&m| m == bit)
+                    .map_or(0, |n| n.wrapping_add(1)),
+            )
+        });
+        self.resolve(&chords, singles, held, now)
+    }
+
+    fn resolve(
+        &mut self,
+        chords: &[u32],
+        singles: impl Iterator<Item = (u32, usize)>,
+        held: u32,
+        now: Instant,
+    ) -> u32 {
         self.consumed &= held;
         let mut active = 0;
-        let mut used = 0u16;
+        let mut used = 0u32;
         let mut prefixes = 0;
         let mut matches = 0u32;
-        for (id, &keys) in p.chords.iter().enumerate() {
+        for (id, &keys) in chords.iter().enumerate() {
             if keys == 0 {
                 continue;
             }
@@ -105,13 +144,13 @@ impl Resolver {
         }
         // The most specific combo wins. Independent chords can coexist.
         while matches != 0 {
-            let Some(id) = (1..ACTIONS.len())
+            let Some(id) = (1..chords.len())
                 .filter(|&i| matches & (1 << i) != 0)
-                .max_by_key(|&i| p.chords[i].count_ones())
+                .max_by_key(|&i| chords[i].count_ones())
             else {
                 break;
             };
-            let keys = p.chords[id];
+            let keys = chords[id];
             matches &= !(1 << id);
             if keys & used == 0 {
                 used |= keys;
@@ -120,7 +159,7 @@ impl Resolver {
         }
         self.active = active;
         self.consumed |= used;
-        for ((bit, id), start) in p.singles().zip(&mut self.started) {
+        for ((bit, id), start) in singles.zip(&mut self.started) {
             if held & bit == 0 {
                 if start.take().is_some() && self.fired & bit == 0 && id != 0 {
                     active |= 1 << id;
@@ -143,22 +182,24 @@ impl Resolver {
 #[derive(Clone, Copy)]
 pub struct Recording {
     action: usize,
-    old: u16,
+    old: u32,
+    nav_slot: Option<usize>,
     armed: bool,
-    peak: u16,
+    peak: u32,
     done: bool,
 }
 impl Recording {
-    fn new(action: usize, old: u16, held: u16) -> Self {
+    fn new(action: usize, old: u32, held: u32) -> Self {
         Self {
             action,
             old,
+            nav_slot: None,
             armed: held == 0,
             peak: 0,
             done: false,
         }
     }
-    fn observe(&mut self, held: u16) {
+    fn observe(&mut self, held: u32) {
         if self.done {
             return;
         }
@@ -174,7 +215,7 @@ impl Recording {
     }
 }
 
-fn label(mask: u16) -> String {
+fn label(mask: u32) -> String {
     let mut name = String::new();
     for (i, button) in NAMES.iter().enumerate() {
         if mask & (1 << i) != 0 {
@@ -195,7 +236,7 @@ fn rows(
     ui: &mut egui::Ui,
     p: &mut Profile,
     rec: &mut Option<Recording>,
-    held: u16,
+    held: u32,
     range: std::ops::Range<usize>,
 ) {
     let record = format!("+ {}", tr(Msg::ControlsRecord));
@@ -207,7 +248,8 @@ fn rows(
         .show(ui, |ui| {
             for id in range {
                 ui.label(tr(ACTIONS[id].0));
-                let waiting = rec.is_some_and(|r| r.action == id && r.old == 0);
+                let waiting =
+                    rec.is_some_and(|r| r.nav_slot.is_none() && r.action == id && r.old == 0);
                 let text = if waiting { "…" } else { record.as_str() };
                 if ui
                     .add(egui::Button::new(text).selected(waiting))
@@ -226,7 +268,9 @@ fn rows(
                         .filter(|&m| m != 0)
                     {
                         any = true;
-                        let waiting = rec.is_some_and(|r| r.action == id && r.old == keys);
+                        let waiting = rec.is_some_and(|r| {
+                            r.nav_slot.is_none() && r.action == id && r.old == keys
+                        });
                         let text = if waiting {
                             "…".to_owned()
                         } else {
@@ -254,6 +298,69 @@ fn rows(
         });
 }
 
+const NAV: [Msg; 4] = [
+    Msg::ControlsMenuConfirm,
+    Msg::ControlsMenuBack,
+    Msg::ControlsDialogueConfirm,
+    Msg::ControlsDialogueBack,
+];
+
+pub(super) fn valid_navigation(nav: &[[u32; 2]; 4]) -> bool {
+    nav.as_chunks::<2>().0.iter().all(|&[a, b]| {
+        a.into_iter().chain(b).all(|m| m < (1 << NAMES.len()))
+            && a.into_iter().all(|m| m == 0 || !b.contains(&m))
+    })
+}
+
+fn bind_navigation(p: &mut Profile, row: usize, slot: usize, mask: u32) {
+    // Swap a duplicate only in this context. Gameplay and dialogue can
+    // freely reuse the same buttons as the menu.
+    let old = p.navigation[row][slot];
+    for other in [row, row ^ 1] {
+        for key in &mut p.navigation[other] {
+            if *key == mask {
+                *key = old;
+            }
+        }
+    }
+    p.navigation[row][slot] = mask;
+}
+
+fn navigation_rows(ui: &mut egui::Ui, p: &mut Profile, rec: &mut Option<Recording>, held: u32) {
+    egui::Grid::new("navigation-buttons")
+        .striped(true)
+        .show(ui, |ui| {
+            for (row, msg) in NAV.into_iter().enumerate() {
+                ui.label(tr(msg));
+                for (slot, mask) in p.navigation[row].into_iter().enumerate() {
+                    let waiting = rec.is_some_and(|r| r.nav_slot == Some(slot) && r.action == row);
+                    let text = if waiting {
+                        "…".to_owned()
+                    } else if mask == 0 {
+                        format!("+ {}", tr(Msg::ControlsRecord))
+                    } else {
+                        label(mask)
+                    };
+                    let response = ui.add(
+                        egui::Button::new(text)
+                            .selected(waiting || (mask != 0 && held & mask == mask)),
+                    );
+                    if response.clicked() {
+                        *rec = (!waiting).then(|| Recording {
+                            nav_slot: Some(slot),
+                            ..Recording::new(row, mask, held)
+                        });
+                    }
+                    if response.secondary_clicked() {
+                        p.navigation[row][slot] = 0;
+                        *rec = None;
+                    }
+                }
+                ui.end_row();
+            }
+        });
+}
+
 pub(super) fn editor(ui: &mut egui::Ui, p: &mut Profile, rec: &mut Option<Recording>) {
     let held = mask(snapshot(true));
     ui.ctx()
@@ -265,48 +372,69 @@ pub(super) fn editor(ui: &mut egui::Ui, p: &mut Profile, rec: &mut Option<Record
         let was_done = r.done;
         r.observe(held);
         *rec = Some(r);
-        let conflict = p.owner(r.peak).filter(|&id| id != r.action);
-        let action = tr(ACTIONS[r.action].0);
-        let prompt = ui.horizontal_wrapped(|ui| {
-            let apply = if r.done {
-                let previous = p.chords[r.action];
-                let replacing = r.peak.count_ones() > 1
-                    && previous != 0
-                    && previous != r.old
-                    && previous != r.peak;
-                if replacing {
-                    ui.label(trf(
-                        Msg::ControlsReplaceChord,
-                        &[&label(previous), &label(r.peak)],
-                    ));
-                }
-                if let Some(from) = conflict {
-                    ui.label(trf(
-                        Msg::ControlsReplace,
-                        &[&label(r.peak), &tr(ACTIONS[from].0), &action],
-                    ));
-                }
-                (!replacing && conflict.is_none()) || ui.button(tr(Msg::ControlsApply)).clicked()
+        if let Some(slot) = r.nav_slot {
+            if r.done {
+                bind_navigation(p, r.action, slot, r.peak);
+                *rec = None;
             } else {
-                ui.colored_label(egui::Color32::GOLD, trf(Msg::ControlsRecording, &[&action]));
-                if r.peak != 0 {
+                ui.horizontal_wrapped(|ui| {
+                    ui.colored_label(
+                        egui::Color32::GOLD,
+                        trf(Msg::ControlsRecording, &[&tr(NAV[r.action])]),
+                    );
                     ui.strong(label(r.peak));
-                }
-                false
-            };
-            if apply {
-                p.bind(r.action, r.old, r.peak);
-                *rec = None;
-            } else if ui.button(tr(Msg::DialogCancel)).clicked() {
-                *rec = None;
+                    if ui.button(tr(Msg::DialogCancel)).clicked() {
+                        *rec = None;
+                    }
+                });
             }
-        });
-        if !was_done && r.done && rec.is_some() {
-            prompt.response.scroll_to_me(None);
+        } else {
+            let conflict = p.owner(r.peak).filter(|&id| id != r.action);
+            let action = tr(ACTIONS[r.action].0);
+            let prompt = ui.horizontal_wrapped(|ui| {
+                let apply = if r.done {
+                    let previous = p.chords[r.action];
+                    let replacing = r.peak.count_ones() > 1
+                        && previous != 0
+                        && previous != r.old
+                        && previous != r.peak;
+                    if replacing {
+                        ui.label(trf(
+                            Msg::ControlsReplaceChord,
+                            &[&label(previous), &label(r.peak)],
+                        ));
+                    }
+                    if let Some(from) = conflict {
+                        ui.label(trf(
+                            Msg::ControlsReplace,
+                            &[&label(r.peak), &tr(ACTIONS[from].0), &action],
+                        ));
+                    }
+                    (!replacing && conflict.is_none())
+                        || ui.button(tr(Msg::ControlsApply)).clicked()
+                } else {
+                    ui.colored_label(egui::Color32::GOLD, trf(Msg::ControlsRecording, &[&action]));
+                    if r.peak != 0 {
+                        ui.strong(label(r.peak));
+                    }
+                    false
+                };
+                if apply {
+                    p.bind(r.action, r.old, r.peak);
+                    *rec = None;
+                } else if ui.button(tr(Msg::DialogCancel)).clicked() {
+                    *rec = None;
+                }
+            });
+            if !was_done && r.done && rec.is_some() {
+                prompt.response.scroll_to_me(None);
+            }
         }
     } else {
         ui.label(tr(Msg::ControlsHighlight));
     }
+    navigation_rows(ui, p, rec, held);
+    ui.separator();
     rows(ui, p, rec, held, 1..12);
     ui.collapsing(tr(Msg::ControlsMore), |ui| {
         rows(ui, p, rec, held, 12..ACTIONS.len())
@@ -316,9 +444,9 @@ pub(super) fn editor(ui: &mut egui::Ui, p: &mut Profile, rec: &mut Option<Record
 #[cfg(test)]
 mod tests {
     use super::*;
-    const A: u16 = 1;
-    const LB: u16 = 16;
-    const R3: u16 = 512;
+    const A: u32 = 1;
+    const LB: u32 = 16;
+    const R3: u32 = 512;
 
     #[test]
     fn record_waits_for_neutral_and_keeps_peak_until_release() {
@@ -369,6 +497,15 @@ mod tests {
     }
 
     #[test]
+    fn navigation_chord_suppresses_back_on_press_and_release() {
+        let mut r = Resolver::default();
+        let t = Instant::now();
+        for (held, expected) in [(A, 0), (A | LB, 2), (A, 0), (0, 0), (A, 0), (0, 8)] {
+            assert_eq!(r.navigation([A | LB, 0, A, 0], held, t), expected);
+        }
+    }
+
+    #[test]
     fn old_bindings_and_chords_round_trip() {
         let mut p: Profile =
             serde_json::from_str(r#"{"buttons":[1,4,2,3,5,6,11,7,8,9,10,2]}"#).unwrap();
@@ -379,10 +516,26 @@ mod tests {
         assert_eq!(p.owner(2048), Some(2));
         p.bind(9, 0, LB | A);
         p.bind(4, 0, 0x1000);
+        p.bind(5, 0, 1 << 16);
+        p.bind(6, 0, (1 << 17) | R3);
+        assert_eq!(
+            mask(Pad {
+                buttons: 0x3000,
+                pov: 0,
+                ..super::super::IDLE
+            }),
+            0x31000
+        );
+        bind_navigation(&mut p, 0, 0, 2);
+        assert_eq!(p.navigation, [[2, 0], [1, 128], [1, 2], [128, 0]]);
+        bind_navigation(&mut p, 2, 1, 1 << 17);
         let mut s = String::new();
         p.save(&mut s);
         let mut q = Profile::default();
         for line in s.lines() {
+            if let Some(v) = line.strip_prefix("pad_navigation=") {
+                q.parse_navigation(v);
+            }
             if let Some(v) = line.strip_prefix("pad_buttons=") {
                 q.parse(v);
             }

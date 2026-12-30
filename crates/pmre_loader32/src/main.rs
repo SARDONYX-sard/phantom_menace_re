@@ -22,10 +22,6 @@
 // WMAIN.EXE and its DLLs use 32-bit pointers, callbacks and x86 calling
 // conventions. Running the driver in the same x86 process avoids a second
 // build, a child process and a pipe round trip for each game operation.
-#[cfg(not(all(windows, target_arch = "x86", feature = "heap-profile")))]
-#[global_allocator]
-static HEAP: mimalloc::MiMalloc = mimalloc::MiMalloc;
-
 #[cfg(any(test, all(windows, target_arch = "x86")))]
 mod engine;
 

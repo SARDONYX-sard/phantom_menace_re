@@ -47,20 +47,25 @@ pub(super) fn enlarge(bytes: &[u8], w: usize, h: usize, out: &mut Vec<u8>) {
     }
 }
 
-#[test]
-fn diagonal_and_transparent_edges_keep_palette() {
-    let t = [0; 4];
-    let p = [90, 130, 255, 255];
-    let src = [p, p, t, p, t, t, t, t, t];
-    let mut out = Vec::new();
-    enlarge(src.as_flattened(), 3, 3, &mut out);
-    let (dst, _) = out.as_chunks::<4>();
-    assert_eq!(dst.len(), 36);
-    assert_eq!(dst[14], p);
-    assert_eq!(dst[15], t);
-    assert_eq!(dst[20], t);
-    assert_eq!(dst[21], t);
-    assert!(dst.iter().all(|v| *v == p || *v == t));
-    enlarge(&p, 1, 1, &mut out);
-    assert_eq!(out, [p; 4].as_flattened());
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn diagonal_and_transparent_edges_keep_palette() {
+        let t = [0; 4];
+        let p = [90, 130, 255, 255];
+        let src = [p, p, t, p, t, t, t, t, t];
+        let mut out = Vec::new();
+        enlarge(src.as_flattened(), 3, 3, &mut out);
+        let (dst, _) = out.as_chunks::<4>();
+        assert_eq!(dst.len(), 36);
+        assert_eq!(dst[14], p);
+        assert_eq!(dst[15], t);
+        assert_eq!(dst[20], t);
+        assert_eq!(dst[21], t);
+        assert!(dst.iter().all(|v| *v == p || *v == t));
+        enlarge(&p, 1, 1, &mut out);
+        assert_eq!(out, [p; 4].as_flattened());
+    }
 }

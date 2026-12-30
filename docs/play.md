@@ -10,15 +10,18 @@
 - **Roll** with a direction to dodge left, right, forward or back. Backward input turns the character around for a forward roll toward the camera. Without a direction, Roll moves forward along the character's current heading.
 - **Vines** use the horizontal axis of the left stick or the left and right movement keys while hanging. Orbit with the right stick without changing your grip. Press Interact to drop or release and press Jump again to leap off. If the path is blocked, Jump drops you instead.
 - **Running** defaults to left stick tilt. Set the threshold in Settings → Controls → Controller (75% by default). Ease off by eight percentage points to walk again. To use a button instead, select Toggle or Hold and assign the Run action. The mode and threshold are saved in each preset.
-- **Dialogue** accepts A/× or B/○ to confirm. B/○ goes back in menus. Release and press again after a screen change to avoid carrying a press into the next screen.
-- **Controller recording** lets you click the binding beside an action, hold one or more buttons together and release to save. Use **+** for another binding, right-click to clear one or press Esc to cancel. Each action supports multiple individual buttons and one chord. The D-pad is bindable during play. Menus keep their navigation controls.
-- **Settings → Controls** overrides gameplay bindings by default. Switch it off to use the game's own keyboard and controller settings. On the Keyboard tab, click a binding and press the replacement key. Assigning a key already in use swaps the two bindings. On the Controller tab, press a button to highlight its row, remap any of the 12 buttons including R3, adjust camera sensitivity or invert vertical look. The left stick moves relative to the camera, the right stick orbits, and R3 or Q toggles target lock.
+- **Mounted guns** take horizontal and vertical aim from either stick in modern mode. The right stick takes priority and follows the camera sensitivity and vertical inversion settings.
+- **Menus and dialogue** have separate Confirm and Back rows in Settings → Controls → Controller. Each accepts two bindings. By default, dialogue accepts A/× or B/○ to confirm. B/○ goes back in menus. Release and press again after a screen change to avoid carrying a press into the next screen.
+- **Controller recording** lets you click the binding beside an action, hold one or more buttons together and release to save. Use **+** for another binding, right-click to clear one or press Esc to cancel. Each action supports multiple individual buttons and one chord. The D-pad is bindable during play. Binding a D-pad direction or shoulder button to Confirm or Back takes priority over navigation in that context.
+- **Settings → Controls** overrides gameplay bindings by default. Switch it off to use the game's own keyboard and controller settings. On the Keyboard tab, click a binding and press the replacement key. Assigning a key already in use swaps the two bindings. On the Controller tab, press a button to highlight its row, remap buttons including R3, adjust camera sensitivity or invert vertical look. The left stick moves relative to the camera, the right stick orbits, and R3 or Q toggles target lock.
+- **DualShock 4** supports PS and touchpad click when Windows exposes these buttons. A virtual Xbox 360 controller cannot report touchpad clicks.
 
 ## Display and audio
 
 - **Status bar** — Press Ctrl+Alt to release the mouse. Click a control at the bottom to
   adjust volume, mute, switch between 30 and 60 fps, or change texture scaling.
   The cheat menu also submits built-in game codes during play. Their original limits apply.
+- **Draw distance** in Settings → Display extends terrain visibility and moves distance fog farther away with modern controls. The default is 200%. Choose 100% for the original range or increase it up to 400%. Each area keeps its own base distance, with a maximum radius of 64 units. Longer distances can lower frame rate.
 - **Internal resolution** — Choose 1×–12×. At 640 × 480, 12× renders at 7680 × 5760.
   If GPU limits require a lower scale, the bar shows the actual scale first and the requested scale second.
 - **Texture scaling** — Under Settings → Display, choose Scale2x for pixel art or

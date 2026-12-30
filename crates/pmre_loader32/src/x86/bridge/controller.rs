@@ -18,7 +18,7 @@ thread_local! {static VIEW:Cell<View>=Cell::default();}
 // menus and dialogue), independently of the follow camera's zone presets.
 thread_local! {static PITCH: Cell<f32> = const { Cell::new(332.) };}
 
-fn limit_pitch(angle: f32, level: u32) -> f32 {
+const fn limit_pitch(angle: f32, level: u32) -> f32 {
     // Native pitch wraps at 360. The swamp has visibly truncated treetops.
     let ceiling = if level == 1 { 340. } else { 359.5 };
     angle.clamp(275., ceiling)
@@ -28,18 +28,8 @@ fn player_pitch() -> f32 {
     limit_pitch(PITCH.get(), get(super::LEVEL))
 }
 
-fn aim_pitch(previous: f32, stick: f32, dt: f32, level: u32) -> f32 {
+const fn aim_pitch(previous: f32, stick: f32, dt: f32, level: u32) -> f32 {
     limit_pitch(previous - stick * 75. * dt, level)
-}
-
-#[test]
-fn vertical_aim_only_changes_with_vertical_input() {
-    let aim = aim_pitch(332., -1., 0.1, 8);
-    assert_eq!(aim, 339.5);
-    assert_eq!(aim_pitch(aim, 0., 0.1, 8), aim);
-    assert_eq!(aim_pitch(aim, 0., 0.1, 4), aim);
-    assert_eq!(aim_pitch(359., -1., 0.1, 8), 359.5);
-    assert_eq!(aim_pitch(276., 1., 0.1, 8), 275.);
 }
 
 // A held takeoff or interact button is not a second request to jump off
@@ -110,17 +100,6 @@ fn filter_rope_action(held: &Cell<u32>, action: u32, down: u32) -> u32 {
         held.set(held.get() & !bit);
     }
     if held.get() & bit == 0 { down } else { 0 }
-}
-#[test]
-fn rope_release_requires_a_new_press() {
-    let held = Cell::new((1 << 3) | (1 << 6));
-    assert_eq!(filter_rope_action(&held, 3, 1), 0);
-    assert_eq!(filter_rope_action(&held, 6, 1), 0);
-    assert_eq!(filter_rope_action(&held, 3, 0), 0);
-    assert_eq!(filter_rope_action(&held, 3, 1), 1);
-    assert_eq!(filter_rope_action(&held, 6, 1), 0);
-    assert_eq!(filter_rope_action(&held, 6, 0), 0);
-    assert_eq!(filter_rope_action(&held, 6, 1), 1);
 }
 
 fn real(at: u32) -> f32 {
@@ -240,7 +219,7 @@ fn target(yaw: f32, identity: u32) -> Option<(u32, f32)> {
 
 // Free movement turns toward the stick and synthesizes forward. A held
 // object fixes the actor's facing, so its two handlers need signed input.
-fn object_direction(flags: u32, [x, y]: [f32; 2]) -> u32 {
+const fn object_direction(flags: u32, [x, y]: [f32; 2]) -> u32 {
     if x == 0. && y == 0. {
         return flags;
     }
@@ -270,18 +249,36 @@ pub(super) extern "C" fn move_object() -> u32 {
     object_input();
     invoke!(0x44e87f)
 }
-#[test]
-fn object_input_keeps_the_grip_and_keyboard_direction() {
-    assert_eq!(object_direction(0x81, [0., 1.]), 0x82);
-    assert_eq!(object_direction(0x82, [0., -1.]), 0x81);
-    assert_eq!(object_direction(0x82, [0., 0.]), 0x82);
-    assert_eq!(object_direction(0x81, [1., 0.]), 0x80);
-}
 
 fn native_axis(axis: u32) -> f32 {
     // SAFETY: both verified call sites use the original cdecl float reader.
     let read: extern "C" fn(u32) -> f32 = unsafe { std::mem::transmute(va(0x464efe) as usize) };
     read(axis)
+}
+
+// The mounted gun reads the same two axes as walking. Its elevation
+// control must not receive the synthetic forward key from free movement.
+const fn turret_aim(left: [f32; 2], right: [f32; 2]) -> Option<[f32; 2]> {
+    let [x, y] = if right[0] != 0. || right[1] != 0. {
+        right
+    } else {
+        left
+    };
+    if x == 0. && y == 0. {
+        None
+    } else {
+        Some([-x.clamp(-1., 1.), y.clamp(-1., 1.)])
+    }
+}
+
+pub(super) extern "C" fn turret_axis(axis: u32) -> f32 {
+    if active() {
+        let pad = controls::sample();
+        if let Some(aim) = turret_aim(pad.left, pad.right) {
+            return aim[axis as usize];
+        }
+    }
+    native_axis(axis)
 }
 
 // While hanging the game traverses the vine with the turn axis alone.
@@ -299,7 +296,7 @@ pub(super) extern "C" fn vine_axis(axis: u32) -> f32 {
 // The native side dodge queries the turn axis after
 // checking action 5. Modern movement turns directly, leaving that axis
 // at zero. Supply a direction only for this query, never for normal yaw.
-fn lateral_axis(turn: f32, stick_x: f32) -> f32 {
+const fn lateral_axis(turn: f32, stick_x: f32) -> f32 {
     if turn != 0. { turn } else { -stick_x }
 }
 
@@ -331,37 +328,18 @@ pub(super) extern "C" fn roll_axis(axis: u32) -> f32 {
     }
 }
 
-fn longitudinal_roll(turn: f32, [x, y]: [f32; 2], flags: u32) -> Option<f32> {
+const fn longitudinal_roll(turn: f32, [x, y]: [f32; 2], flags: u32) -> Option<f32> {
     if turn != 0. {
         return None;
     }
     if x != 0. || y != 0. {
-        return (y.abs() > x.abs()).then_some(y);
+        return if y.abs() > x.abs() { Some(y) } else { None };
     }
     Some(match flags & 3 {
         1 => -1.,
         2 => 1.,
         _ => 0.,
     })
-}
-
-#[test]
-fn stick_direction_overrides_synthetic_forward_during_roll() {
-    assert_eq!(longitudinal_roll(0., [0., 1.], 1), Some(1.));
-    assert_eq!(longitudinal_roll(0., [1., 0.], 1), None);
-    assert_eq!(longitudinal_roll(0., [0., 0.], 1), Some(-1.));
-    assert_eq!(longitudinal_roll(0., [0., 0.], 2), Some(1.));
-    assert_eq!(longitudinal_roll(0., [0., 0.], 0), Some(0.));
-    assert_eq!(longitudinal_roll(1., [0., 0.], 0), None);
-}
-
-#[test]
-fn vines_and_rolls_use_keyboard_then_horizontal_stick() {
-    assert_eq!(lateral_axis(0.02, 1.), 0.02);
-    assert_eq!(lateral_axis(-0.02, -1.), -0.02);
-    assert_eq!(lateral_axis(0., -1.), 1.);
-    assert_eq!(lateral_axis(0., 0.5), -0.5);
-    assert_eq!(lateral_axis(0., 0.), 0.);
 }
 
 fn facing([x, y]: [f32; 2], yaw: f32) -> f32 {
@@ -372,13 +350,6 @@ fn swim_heading(current: f32, target: f32, dt: f32) -> f32 {
     let delta = (target - current + 180.).rem_euclid(360.) - 180.;
     let step = 540. * dt;
     (current + delta.clamp(-step, step)).rem_euclid(360.)
-}
-
-#[test]
-fn swim_turn_takes_short_path_across_zero() {
-    assert_eq!(swim_heading(355., 4., 1. / 30.), 4.);
-    assert_eq!(swim_heading(5., 320., 1. / 30.), 347.);
-    assert_eq!(swim_heading(80., 170., 1. / 60.), 89.);
 }
 
 fn orbit(view: &mut View, yaw: f32, [rx, ry]: [f32; 2], dt: f32) -> f32 {
@@ -392,15 +363,6 @@ fn orbit(view: &mut View, yaw: f32, [rx, ry]: [f32; 2], dt: f32) -> f32 {
         PITCH.set(aim_pitch(player_pitch(), ry, dt, get(super::LEVEL)));
     }
     yaw
-}
-
-#[test]
-fn orbit_keeps_the_selected_heading_after_stick_release() {
-    let mut view = View::default();
-    let yaw = orbit(&mut view, 5., [1., 0.], 0.1);
-    assert_eq!(yaw, 350.5);
-    assert_eq!(orbit(&mut view, yaw, [0.; 2], 0.1), yaw);
-    assert_eq!(view.yaw, Some(yaw));
 }
 
 pub(super) fn steer() -> bool {
@@ -508,15 +470,6 @@ fn follow_offset(pitch: f32) -> [f32; 2] {
     [-FOLLOW_RADIUS * c, 1. - FOLLOW_RADIUS * s]
 }
 
-#[test]
-fn modern_follow_distance_is_constant() {
-    for pitch in 275..=360 {
-        let [y, z] = follow_offset(pitch as f32);
-        assert!((y.hypot(z - 1.) - FOLLOW_RADIUS).abs() < 1e-5);
-        assert!(y < 0. && z > 0.);
-    }
-}
-
 pub(super) extern "C" fn pitch(angle: f32) -> f32 {
     if active()
         && let Some([current, _]) = camera_angles()
@@ -533,15 +486,6 @@ pub(super) extern "C" fn pitch(angle: f32) -> f32 {
     let normalize: extern "C" fn(f32) -> f32 =
         unsafe { std::mem::transmute(va(0x4944eb) as usize) };
     normalize(angle)
-}
-
-#[test]
-fn relative_motion() {
-    assert_eq!(facing([0., 1.], 0.), 180.);
-    assert_eq!(facing([1., 0.], 0.), 270.);
-    assert_eq!(facing([-1., 0.], 0.), 90.);
-    assert_eq!(facing([0., -1.], 90.), 90.);
-    assert_eq!(facing([1., -1.], 45.), 0.);
 }
 
 /// Match known outdoor clears only during player-controlled views.
@@ -564,4 +508,101 @@ pub fn outdoor_sky(color: u32) -> Option<[f32; 4]> {
     let (sp, cp) = pitch.to_radians().sin_cos();
     let (sy, cy) = yaw.to_radians().sin_cos();
     Some([sp, cp, sy, cy])
+}
+
+// Vertical aim only changes with vertical input.
+const _: () = {
+    let aim = aim_pitch(332., -1., 0.1, 8);
+    assert!(aim == 339.5);
+    assert!(aim_pitch(aim, 0., 0.1, 8) == aim);
+    assert!(aim_pitch(aim, 0., 0.1, 4) == aim);
+    assert!(aim_pitch(359., -1., 0.1, 8) == 359.5);
+    assert!(aim_pitch(276., 1., 0.1, 8) == 275.);
+};
+
+// Object input keeps the grip and keyboard direction.
+const _: () = {
+    assert!(object_direction(0x81, [0., 1.]) == 0x82);
+    assert!(object_direction(0x82, [0., -1.]) == 0x81);
+    assert!(object_direction(0x82, [0., 0.]) == 0x82);
+    assert!(object_direction(0x81, [1., 0.]) == 0x80);
+};
+
+// Stick direction overrides synthetic forward during roll.
+const _: () = {
+    assert!(matches!(longitudinal_roll(0., [0., 1.], 1), Some(1.)));
+    assert!(longitudinal_roll(0., [1., 0.], 1).is_none());
+    assert!(matches!(longitudinal_roll(0., [0., 0.], 1), Some(-1.)));
+    assert!(matches!(longitudinal_roll(0., [0., 0.], 2), Some(1.)));
+    assert!(matches!(longitudinal_roll(0., [0., 0.], 0), Some(0.)));
+    assert!(longitudinal_roll(1., [0., 0.], 0).is_none());
+};
+
+// Vines and rolls use keyboard then horizontal stick.
+const _: () = {
+    assert!(lateral_axis(0.02, 1.) == 0.02);
+    assert!(lateral_axis(-0.02, -1.) == -0.02);
+    assert!(lateral_axis(0., -1.) == 1.);
+    assert!(lateral_axis(0., 0.5) == -0.5);
+    assert!(lateral_axis(0., 0.) == 0.);
+};
+
+const _: () = {
+    assert!(turret_aim([0.; 2], [0.; 2]).is_none());
+    let up = turret_aim([0., -1.], [0.; 2]).unwrap();
+    let down = turret_aim([0., 1.], [0.; 2]).unwrap();
+    let right = turret_aim([0., -1.], [1., 0.]).unwrap();
+    assert!(up[1] < 0. && down[1] > 0.);
+    assert!(right[0] < 0. && right[1] == 0.);
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rope_release_requires_a_new_press() {
+        let held = Cell::new((1 << 3) | (1 << 6));
+        assert_eq!(filter_rope_action(&held, 3, 1), 0);
+        assert_eq!(filter_rope_action(&held, 6, 1), 0);
+        assert_eq!(filter_rope_action(&held, 3, 0), 0);
+        assert_eq!(filter_rope_action(&held, 3, 1), 1);
+        assert_eq!(filter_rope_action(&held, 6, 1), 0);
+        assert_eq!(filter_rope_action(&held, 6, 0), 0);
+        assert_eq!(filter_rope_action(&held, 6, 1), 1);
+    }
+
+    #[test]
+    fn swim_turn_takes_short_path_across_zero() {
+        assert_eq!(swim_heading(355., 4., 1. / 30.), 4.);
+        assert_eq!(swim_heading(5., 320., 1. / 30.), 347.);
+        assert_eq!(swim_heading(80., 170., 1. / 60.), 89.);
+    }
+
+    #[test]
+    fn orbit_keeps_the_selected_heading_after_stick_release() {
+        let mut view = View::default();
+        let yaw = orbit(&mut view, 5., [1., 0.], 0.1);
+        assert_eq!(yaw, 350.5);
+        assert_eq!(orbit(&mut view, yaw, [0.; 2], 0.1), yaw);
+        assert_eq!(view.yaw, Some(yaw));
+    }
+
+    #[test]
+    fn modern_follow_distance_is_constant() {
+        for pitch in 275..=360 {
+            let [y, z] = follow_offset(pitch as f32);
+            assert!((y.hypot(z - 1.) - FOLLOW_RADIUS).abs() < 1e-5);
+            assert!(y < 0. && z > 0.);
+        }
+    }
+
+    #[test]
+    fn relative_motion() {
+        assert_eq!(facing([0., 1.], 0.), 180.);
+        assert_eq!(facing([1., 0.], 0.), 270.);
+        assert_eq!(facing([-1., 0.], 0.), 90.);
+        assert_eq!(facing([0., -1.], 90.), 90.);
+        assert_eq!(facing([1., -1.], 45.), 0.);
+    }
 }

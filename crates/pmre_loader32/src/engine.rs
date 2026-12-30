@@ -203,118 +203,123 @@ mod game {
         Ok(())
     }
 
-    #[test]
-    fn timers_count_down_reschedule_and_cancel() {
-        let mut expected = [
-            (TimerDelay, 0, 3),
-            (SaveTimer, 2, 8),
-            (TimerDelay, 0, 1),
-            (FireTimer, 0, 0),
-            (SaveTimer, 0, 63),
-            (TimerDelay, 0, 0),
-            (FireTimer, u32::MAX, u32::MAX),
-            (CancelTimer, u32::MAX, 64),
-        ]
-        .into_iter();
-        timers(
-            &mut |op, arg| {
-                let (want, value, reply) = expected.next().unwrap();
-                assert_eq!((op, arg), (want, value));
-                Ok(reply)
-            },
-            0,
-        )
-        .unwrap();
-        assert!(expected.next().is_none());
-    }
+    #[cfg(test)]
+    mod tests {
+        use super::*;
 
-    #[test]
-    fn fixed_step_catches_up_and_interpolates() {
-        let mut clock = 0.0f32;
-        let mut stamps = Vec::new();
-        let mut blend = 0.0;
-        let mut restored = 0.0;
-        advance(&mut |op, bits| {
-            let value = f32::from_bits(bits);
-            match op {
-                Delta => return Ok(0.5f32.to_bits()),
-                Target => return Ok(0),
-                StartTick => assert_eq!(value, 0.1),
-                Tick => {
-                    stamps.push(value);
-                    return Ok(64);
+        #[test]
+        fn timers_count_down_reschedule_and_cancel() {
+            let mut expected = [
+                (TimerDelay, 0, 3),
+                (SaveTimer, 2, 8),
+                (TimerDelay, 0, 1),
+                (FireTimer, 0, 0),
+                (SaveTimer, 0, 63),
+                (TimerDelay, 0, 0),
+                (FireTimer, u32::MAX, u32::MAX),
+                (CancelTimer, u32::MAX, 64),
+            ]
+            .into_iter();
+            timers(
+                &mut |op, arg| {
+                    let (want, value, reply) = expected.next().unwrap();
+                    assert_eq!((op, arg), (want, value));
+                    Ok(reply)
+                },
+                0,
+            )
+            .unwrap();
+            assert!(expected.next().is_none());
+        }
+
+        #[test]
+        fn fixed_step_catches_up_and_interpolates() {
+            let mut clock = 0.0f32;
+            let mut stamps = Vec::new();
+            let mut blend = 0.0;
+            let mut restored = 0.0;
+            advance(&mut |op, bits| {
+                let value = f32::from_bits(bits);
+                match op {
+                    Delta => return Ok(0.5f32.to_bits()),
+                    Target => return Ok(0),
+                    StartTick => assert_eq!(value, 0.1),
+                    Tick => {
+                        stamps.push(value);
+                        return Ok(64);
+                    }
+                    FinishTick => {}
+                    SetClock => clock = value,
+                    Blend => blend = value,
+                    RestoreDelta => restored = value,
+                    _ => panic!("unexpected operation {op:?}"),
                 }
-                FinishTick => {}
-                SetClock => clock = value,
-                Blend => blend = value,
-                RestoreDelta => restored = value,
-                _ => panic!("unexpected operation {op:?}"),
-            }
-            Ok(clock.to_bits())
-        })
-        .unwrap();
-        assert_eq!(stamps, [0.03125, 0.0625, 0.09375, 0.1]);
-        assert_eq!(clock, 0.125);
-        assert_eq!(restored, 0.1);
-        assert!((blend - 0.2).abs() < 1e-6);
-    }
-
-    #[test]
-    fn retry_skips_one_movie_and_finishes_campaign() {
-        let mut states = [4, 3].into_iter();
-        let mut menus = [0, 2].into_iter();
-        let mut calls = Vec::new();
-        drive(&mut |op, _| {
-            calls.push(op);
-            Ok(match op {
-                Initialize | Interactive | Begin | LoadLevel | Resolve | Faded => 1,
-                Menu => menus.next().unwrap(),
-                Playing => states.next().unwrap(),
-                CheckEnd if states.len() == 0 => 2,
-                _ => 0,
+                Ok(clock.to_bits())
             })
-        })
-        .unwrap();
-        assert!(calls.starts_with(&[Initialize, Interactive, Begin, Menu]));
-        assert!(calls.contains(&Retry));
-        assert_eq!(calls.iter().filter(|&&op| op == Movie).count(), 1);
-        assert_eq!(calls.iter().filter(|&&op| op == LoadLevel).count(), 2);
-        assert!(calls.ends_with(&[NextLevel, CheckEnd, Ending, Menu, Leave, Shutdown, Done]));
-    }
+            .unwrap();
+            assert_eq!(stamps, [0.03125, 0.0625, 0.09375, 0.1]);
+            assert_eq!(clock, 0.125);
+            assert_eq!(restored, 0.1);
+            assert!((blend - 0.2).abs() < 1e-6);
+        }
 
-    #[test]
-    fn save_to_frame_to_menu() {
-        let mut expected = [
-            (Initialize, 1),
-            (Interactive, 1),
-            (Begin, 0),
-            (Menu, 1),
-            (FadeIn, 0),
-            (Playing, 2),
-            (BeginFrame, 0),
-            (Delta, 0),
-            (Target, 0),
-            (StartTick, 0),
-            (Blend, 0),
-            (RestoreDelta, 0),
-            (Events, 0),
-            (Simulate, 0),
-            (Render, 0),
-            (Present, 0),
-            (Playing, 1),
-            (Back, 0),
-            (Menu, 2),
-            (Leave, 0),
-            (Shutdown, 0),
-            (Done, 0),
-        ]
-        .into_iter();
-        drive(&mut |op, _| {
-            let (next, result) = expected.next().unwrap();
-            assert_eq!(op, next);
-            Ok(result)
-        })
-        .unwrap();
-        assert!(expected.next().is_none());
+        #[test]
+        fn retry_skips_one_movie_and_finishes_campaign() {
+            let mut states = [4, 3].into_iter();
+            let mut menus = [0, 2].into_iter();
+            let mut calls = Vec::new();
+            drive(&mut |op, _| {
+                calls.push(op);
+                Ok(match op {
+                    Initialize | Interactive | Begin | LoadLevel | Resolve | Faded => 1,
+                    Menu => menus.next().unwrap(),
+                    Playing => states.next().unwrap(),
+                    CheckEnd if states.len() == 0 => 2,
+                    _ => 0,
+                })
+            })
+            .unwrap();
+            assert!(calls.starts_with(&[Initialize, Interactive, Begin, Menu]));
+            assert!(calls.contains(&Retry));
+            assert_eq!(calls.iter().filter(|&&op| op == Movie).count(), 1);
+            assert_eq!(calls.iter().filter(|&&op| op == LoadLevel).count(), 2);
+            assert!(calls.ends_with(&[NextLevel, CheckEnd, Ending, Menu, Leave, Shutdown, Done]));
+        }
+
+        #[test]
+        fn save_to_frame_to_menu() {
+            let mut expected = [
+                (Initialize, 1),
+                (Interactive, 1),
+                (Begin, 0),
+                (Menu, 1),
+                (FadeIn, 0),
+                (Playing, 2),
+                (BeginFrame, 0),
+                (Delta, 0),
+                (Target, 0),
+                (StartTick, 0),
+                (Blend, 0),
+                (RestoreDelta, 0),
+                (Events, 0),
+                (Simulate, 0),
+                (Render, 0),
+                (Present, 0),
+                (Playing, 1),
+                (Back, 0),
+                (Menu, 2),
+                (Leave, 0),
+                (Shutdown, 0),
+                (Done, 0),
+            ]
+            .into_iter();
+            drive(&mut |op, _| {
+                let (next, result) = expected.next().unwrap();
+                assert_eq!(op, next);
+                Ok(result)
+            })
+            .unwrap();
+            assert!(expected.next().is_none());
+        }
     }
 }

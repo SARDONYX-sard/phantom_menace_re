@@ -75,19 +75,6 @@ impl Encoder {
     }
 }
 
-#[cfg(test)]
-fn encode(
-    pixels: &[u8],
-    width: usize,
-    height: usize,
-    pitch: usize,
-    scale: usize,
-) -> io::Result<Vec<u8>> {
-    let mut out = Vec::new();
-    Encoder::default().encode(pixels, width, height, pitch, scale, &mut out)?;
-    Ok(out)
-}
-
 pub(super) fn decode(jpeg: &[u8]) -> io::Result<ColorImage> {
     let mut reader = image::ImageReader::with_format(Cursor::new(jpeg), image::ImageFormat::Jpeg);
     let mut limits = image::Limits::default();
@@ -102,27 +89,44 @@ pub(super) fn decode(jpeg: &[u8]) -> io::Result<ColorImage> {
     ))
 }
 
-#[test]
-fn padded_rows_and_scaling() {
-    let mut pixels = vec![0; 4096 * 768];
-    for row in pixels.as_chunks_mut::<4096>().0 {
-        for px in row[..4000].as_chunks_mut::<4>().0 {
-            px[0] = 255;
-        }
-    }
-    let image = decode(&encode(&pixels, 1000, 768, 4096, 1).unwrap()).unwrap();
-    assert_eq!(image.resolution(), [938, 720]);
-    assert!(image.pixels().iter().all(|p| p.r() > 240 && p.b() < 10));
-    assert!(decode(&[1, 2, 3]).is_err());
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-#[test]
-fn internal_render_scale_does_not_enlarge_stream() {
-    for scale in [1, 2, 3] {
-        let (width, height) = (640 * scale, 480 * scale);
-        let pitch = width * 4;
-        let pixels = vec![128; pitch * height];
-        let jpeg = encode(&pixels, width, height, pitch, scale).unwrap();
-        assert_eq!(decode(&jpeg).unwrap().resolution(), [640, 480]);
+    fn encode(
+        pixels: &[u8],
+        width: usize,
+        height: usize,
+        pitch: usize,
+        scale: usize,
+    ) -> io::Result<Vec<u8>> {
+        let mut out = Vec::new();
+        Encoder::default().encode(pixels, width, height, pitch, scale, &mut out)?;
+        Ok(out)
+    }
+
+    #[test]
+    fn padded_rows_and_scaling() {
+        let mut pixels = vec![0; 4096 * 768];
+        for row in pixels.as_chunks_mut::<4096>().0 {
+            for px in row[..4000].as_chunks_mut::<4>().0 {
+                px[0] = 255;
+            }
+        }
+        let image = decode(&encode(&pixels, 1000, 768, 4096, 1).unwrap()).unwrap();
+        assert_eq!(image.resolution(), [938, 720]);
+        assert!(image.pixels().iter().all(|p| p.r() > 240 && p.b() < 10));
+        assert!(decode(&[1, 2, 3]).is_err());
+    }
+
+    #[test]
+    fn internal_render_scale_does_not_enlarge_stream() {
+        for scale in [1, 2, 3] {
+            let (width, height) = (640 * scale, 480 * scale);
+            let pitch = width * 4;
+            let pixels = vec![128; pitch * height];
+            let jpeg = encode(&pixels, width, height, pitch, scale).unwrap();
+            assert_eq!(decode(&jpeg).unwrap().resolution(), [640, 480]);
+        }
     }
 }

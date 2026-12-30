@@ -123,35 +123,40 @@ impl Probe {
     }
 }
 
-#[test]
-fn check_before_join_and_retry_authentication() {
-    use super::channel::Channel;
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    let host = std::thread::spawn(move || {
-        assert!(accept(&listener, Status::Preparing).unwrap().is_none());
-        listener.set_nonblocking(true).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let next = || {
-            loop {
-                assert!(Instant::now() < deadline);
-                if let Some(socket) = accept(&listener, Status::Ready).unwrap() {
-                    return socket;
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn check_before_join_and_retry_authentication() {
+        use super::super::channel::Channel;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let host = std::thread::spawn(move || {
+            assert!(accept(&listener, Status::Preparing).unwrap().is_none());
+            listener.set_nonblocking(true).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let next = || {
+                loop {
+                    assert!(Instant::now() < deadline);
+                    if let Some(socket) = accept(&listener, Status::Ready).unwrap() {
+                        return socket;
+                    }
                 }
-            }
-        };
-        assert!(Channel::open(next(), &[3; 32], true).is_err());
-        let channel = Channel::open(next(), &[3; 32], true).unwrap();
-        channel.send(b"connected").unwrap();
-        listener.set_nonblocking(false).unwrap();
-        assert!(accept(&listener, Status::Busy).unwrap().is_none());
-    });
-    assert_eq!(query(addr, false).unwrap().0, Status::Preparing);
-    assert_eq!(query(addr, false).unwrap().0, Status::Ready);
-    assert!(Channel::open(join(addr).unwrap(), &[4; 32], false).is_err());
-    assert_eq!(query(addr, false).unwrap().0, Status::Ready);
-    let client = Channel::open(join(addr).unwrap(), &[3; 32], false).unwrap();
-    assert_eq!(client.receive(32).unwrap(), b"connected");
-    assert_eq!(query(addr, false).unwrap().0, Status::Busy);
-    host.join().unwrap();
+            };
+            assert!(Channel::open(next(), &[3; 32], true).is_err());
+            let channel = Channel::open(next(), &[3; 32], true).unwrap();
+            channel.send(b"connected").unwrap();
+            listener.set_nonblocking(false).unwrap();
+            assert!(accept(&listener, Status::Busy).unwrap().is_none());
+        });
+        assert_eq!(query(addr, false).unwrap().0, Status::Preparing);
+        assert_eq!(query(addr, false).unwrap().0, Status::Ready);
+        assert!(Channel::open(join(addr).unwrap(), &[4; 32], false).is_err());
+        assert_eq!(query(addr, false).unwrap().0, Status::Ready);
+        let client = Channel::open(join(addr).unwrap(), &[3; 32], false).unwrap();
+        assert_eq!(client.receive(32).unwrap(), b"connected");
+        assert_eq!(query(addr, false).unwrap().0, Status::Busy);
+        host.join().unwrap();
+    }
 }

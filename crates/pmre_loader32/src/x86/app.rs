@@ -613,6 +613,21 @@ impl SettingsPanel {
                         ui.small(tr(Msg::DisplayScaleHint));
                         ui.end_row();
 
+                        ui.label(tr(Msg::DisplayDrawDistance));
+                        ui.add_enabled(
+                            s.controls.enabled,
+                            egui::Slider::new(
+                                &mut s.draw_distance,
+                                100..=super::bridge::MAX_DISTANCE,
+                            )
+                            .step_by(5.0)
+                            .suffix("%"),
+                        );
+                        ui.end_row();
+                        ui.label("");
+                        ui.small(tr(Msg::DisplayDistanceHint));
+                        ui.end_row();
+
                         ui.label(tr(Msg::DisplayTextureFilter));
                         egui::ComboBox::from_id_salt("texture-filter")
                             .selected_text(filter_label(s.texture_filter))
@@ -1257,6 +1272,7 @@ impl eframe::App for LoaderApp {
         super::gamepad::controls::configure(self.settings.controls);
         super::gamepad::set_active(game_focus && !self.scripted && !guest);
         super::input::poll_pad();
+        super::bridge::set_draw_distance(self.settings.draw_distance);
         super::gpu::set_scale(self.settings.render_scale);
         super::gpu::set_texture_filter(self.settings.texture_filter);
         // The running game switches its text size on the fly.

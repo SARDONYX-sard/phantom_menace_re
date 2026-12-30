@@ -129,13 +129,18 @@ impl Candidates {
     }
 }
 
-#[test]
-fn active_addresses_are_unique_and_non_loopback() {
-    let entries = enumerate().unwrap();
-    assert!(
-        entries
-            .iter()
-            .all(|(ip, _)| !ip.is_loopback() && !ip.is_unspecified())
-    );
-    assert!(entries.windows(2).all(|pair| pair[0].0 != pair[1].0));
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn active_addresses_are_unique_and_non_loopback() {
+        let entries = enumerate().unwrap();
+        assert!(
+            entries
+                .iter()
+                .all(|(ip, _)| !ip.is_loopback() && !ip.is_unspecified())
+        );
+        assert!(entries.windows(2).all(|pair| pair[0].0 != pair[1].0));
+    }
 }

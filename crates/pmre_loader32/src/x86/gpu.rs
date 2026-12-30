@@ -105,20 +105,6 @@ fn fitting_scale(requested: u32, width: u32, height: u32, limits: &wgpu::Limits)
     k
 }
 
-#[test]
-fn scale_respects_gpu_dimensions_and_padded_readback() {
-    let mut limits = wgpu::Limits {
-        max_texture_dimension_2d: 8192,
-        max_buffer_size: 256 << 20,
-        ..Default::default()
-    };
-    assert_eq!(fitting_scale(12, 640, 480, &limits), 12);
-    assert_eq!(fitting_scale(12, 1920, 1080, &limits), 4);
-    limits.max_buffer_size = 640 * 4 * 480 * 4;
-    assert_eq!(fitting_scale(12, 640, 480, &limits), 2);
-    assert_eq!(fitting_scale(12, 641, 480, &limits), 1);
-}
-
 pub fn set_scale(scale: u32) {
     SCALE.store(scale.clamp(1, MAX_SCALE), Ordering::Relaxed);
 }
@@ -1131,6 +1117,9 @@ pub fn draw(state: &DeviceState, prepared: &Prepared) {
             f32::from_bits(rs[raster::RS_FOGTABLEDENSITY]),
             rs[raster::RS_ALPHAREF] as f32,
         ];
+        if flags & F_FOG != 0 && u.fog_mode == 3 {
+            [u.fog[0], u.fog[1]] = super::bridge::fog_range(u.fog[0], u.fog[1]);
+        }
         u.fog_color = unpack_color(rs[raster::RS_FOGCOLOR]);
         u.tfactor = unpack_color(rs[raster::RS_TEXTUREFACTOR]);
 
@@ -1506,5 +1495,24 @@ pub fn present(s: &SurfaceState) {
     perf::add(&perf::PRESENT_NS, start);
     if let Some(frame) = shown {
         present::publish_gpu(frame);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scale_respects_gpu_dimensions_and_padded_readback() {
+        let mut limits = wgpu::Limits {
+            max_texture_dimension_2d: 8192,
+            max_buffer_size: 256 << 20,
+            ..Default::default()
+        };
+        assert_eq!(fitting_scale(12, 640, 480, &limits), 12);
+        assert_eq!(fitting_scale(12, 1920, 1080, &limits), 4);
+        limits.max_buffer_size = 640 * 4 * 480 * 4;
+        assert_eq!(fitting_scale(12, 640, 480, &limits), 2);
+        assert_eq!(fitting_scale(12, 641, 480, &limits), 1);
     }
 }

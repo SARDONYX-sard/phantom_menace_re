@@ -30,7 +30,7 @@ const KEY_LABELS: [Msg; 20] = [
 ];
 
 mod bindings;
-const NAMES: [&str; 16] = [
+const NAMES: [&str; 18] = [
     "A / ×",
     "B / ○",
     "X / □",
@@ -47,6 +47,8 @@ const NAMES: [&str; 16] = [
     "→",
     "↓",
     "←",
+    "PS / Guide",
+    "Touchpad",
 ];
 const ACTIONS: [(Msg, usize); 23] = [
     (Msg::ControlsUnassigned, 0),
@@ -101,6 +103,8 @@ const DEFAULT: Profile = Profile {
     sensitivity: 100,
     invert: false,
     dpad: [21, 20, 22, 19],
+    extra: [0; 2],
+    navigation: [[1, 0], [2, 128], [1, 2], [128, 0]],
     chords: [0; ACTIONS.len()],
     buttons: [1, 4, 2, 3, 5, 6, 11, 7, 8, 9, 10, 2],
 };
@@ -118,7 +122,9 @@ pub struct Profile {
     pub invert: bool,
     buttons: [u8; 12],
     dpad: [u8; 4],
-    chords: [u16; ACTIONS.len()],
+    extra: [u8; 2],
+    navigation: [[u32; 2]; 4],
+    chords: [u32; ACTIONS.len()],
 }
 impl Default for Profile {
     fn default() -> Self {
@@ -172,8 +178,12 @@ impl Profile {
             self.run_threshold
         );
         let _ = write!(out, "modern_pad={}\npad_buttons=", u8::from(self.enabled));
-        for b in self.buttons.into_iter().chain(self.dpad) {
+        for b in self.buttons.into_iter().chain(self.dpad).chain(self.extra) {
             let _ = write!(out, "{b} ");
+        }
+        out.push_str("\npad_navigation=");
+        for mask in self.navigation.into_iter().flatten() {
+            let _ = write!(out, "{mask} ");
         }
         out.push_str("\npad_chords=");
         for mask in self.chords {
@@ -181,11 +191,25 @@ impl Profile {
         }
         out.push('\n');
     }
+    pub fn parse_navigation(&mut self, value: &str) {
+        let mut nav = self.navigation;
+        let mut words = value.split_whitespace();
+        for slot in nav.iter_mut().flatten() {
+            let Some(mask) = words.next().and_then(|w| w.parse::<u32>().ok()) else {
+                return;
+            };
+            *slot = mask;
+        }
+        if words.next().is_none() && bindings::valid_navigation(&nav) {
+            self.navigation = nav;
+        }
+    }
     pub fn parse_chords(&mut self, value: &str) {
         let mut chords = [0; ACTIONS.len()];
         for (i, word) in value.split_whitespace().take(chords.len()).enumerate() {
-            if let Ok(mask) = word.parse::<u16>()
+            if let Ok(mask) = word.parse::<u32>()
                 && i != 0
+                && mask < (1 << NAMES.len())
                 && mask.count_ones() >= 2
                 && !chords.contains(&mask)
             {
@@ -199,6 +223,7 @@ impl Profile {
             .buttons
             .iter_mut()
             .chain(&mut self.dpad)
+            .chain(&mut self.extra)
             .zip(value.split_whitespace())
         {
             if let Ok(b) = v.parse::<u8>()
@@ -337,9 +362,11 @@ impl Presets {
             && (25..=250).contains(&p.sensitivity)
             && (35..=95).contains(&p.run_threshold)
             && p.valid_chords()
+            && bindings::valid_navigation(&p.navigation)
             && p.buttons
                 .iter()
                 .chain(&p.dpad)
+                .chain(&p.extra)
                 .all(|&id| usize::from(id) < ACTIONS.len())
             && p.keys
                 .iter()
@@ -422,6 +449,8 @@ pub fn settings(
         p.dpad = DEFAULT.dpad;
         p.chords = DEFAULT.chords;
         p.buttons = DEFAULT.buttons;
+        p.extra = DEFAULT.extra;
+        p.navigation = DEFAULT.navigation;
         p.sensitivity = DEFAULT.sensitivity;
         p.run_mode = DEFAULT.run_mode;
         p.run_threshold = DEFAULT.run_threshold;
@@ -480,8 +509,8 @@ use tweaks::PadMode;
 #[derive(Default)]
 struct PadInput {
     mode: Option<PadMode>,
-    previous: u16,
-    blocked: u16,
+    previous: u32,
+    blocked: u32,
     stick_held: bool,
     wait_center: bool,
     resolver: bindings::Resolver,
@@ -493,7 +522,7 @@ struct PadInput {
 thread_local! {static INPUT:std::cell::RefCell<PadInput>=std::cell::RefCell::default();}
 
 impl PadInput {
-    fn actions(&mut self, p: &Profile, held: u16, tilt: f32) -> u32 {
+    fn actions(&mut self, p: &Profile, held: u32, tilt: f32) -> u32 {
         const RUN: u32 = 1 << 8;
         const MOVE: u32 = 0b1111 << 19;
         let mut active = self.resolver.update(p, held, std::time::Instant::now());
@@ -565,8 +594,20 @@ impl PadInput {
             }
             return;
         }
-        let back = if mode == PadMode::Dialogue { 0x1c } else { 1 };
-        for (bit, key) in [(1, 28), (2, back), (16, 0xc9), (32, 0xd1), (128, 1)] {
+        let first = if mode == PadMode::Dialogue { 2 } else { 0 };
+        let [confirm, back] = [profile.navigation[first], profile.navigation[first | 1]];
+        let masks = [confirm[0], confirm[1], back[0], back[1]];
+        let reserved = masks.into_iter().fold(0, |bits, mask| bits | mask);
+        let active = self
+            .resolver
+            .navigation(masks, held, std::time::Instant::now());
+        if active & 0b00110 != 0 {
+            keys[0x1c] = 128;
+        } else if active & 0b11000 != 0 {
+            keys[1] = 128;
+        }
+        let held = held & !reserved;
+        for (bit, key) in [(16, 0xc9), (32, 0xd1)] {
             if held & bit != 0 {
                 keys[key] = 128;
             }
@@ -581,7 +622,7 @@ impl PadInput {
             };
             keys[key] = 128;
         }
-        let direction = match held >> 12 {
+        let direction = match (held >> 12) & 15 {
             1 => 0xc8,
             2 => 0xcd,
             4 => 0xd0,
@@ -616,130 +657,165 @@ pub fn script(axes: [i16; 4], buttons: u16) {
         ..IDLE
     }));
 }
-#[test]
-fn conversation_and_inventory_require_fresh_presses() {
-    use PadMode::{Dialogue, Menu, Play};
-    let mut input = PadInput::default();
-    let mut frame = |mode, buttons| {
-        let mut keys = [0; 256];
-        input.write(&DEFAULT, mode, super::Pad { buttons, ..IDLE }, &mut keys);
-        keys
-    };
-    assert_eq!(frame(Play, 2)[0x39], 128);
-    assert_eq!(frame(Dialogue, 2), [0; 256]);
-    assert_eq!(frame(Dialogue, 2), [0; 256]);
-    frame(Dialogue, 0);
-    let confirm = frame(Dialogue, 2);
-    assert_eq!(confirm[0x1c], 128);
-    assert_eq!(confirm[1], 0);
-    assert_eq!(frame(Menu, 2), [0; 256]);
-    frame(Menu, 0);
-    assert_eq!(frame(Menu, 2)[1], 128);
-    assert_eq!(frame(Play, 2), [0; 256]);
-    frame(Play, 0);
-    assert_eq!(frame(Play, 128)[1], 128);
-    assert_eq!(frame(Menu, 128), [0; 256]);
-}
 
-#[test]
-fn stick_walk_run_and_button_modes() {
-    let mut input = PadInput::default();
-    let mut frame = |mode, x, y, buttons| {
-        let mut keys = [0; 256];
-        let mut profile = Profile {
-            run_mode: mode,
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn conversation_and_inventory_require_fresh_presses() {
+        use PadMode::{Dialogue, Menu, Play};
+        let mut input = PadInput::default();
+        let mut frame = |mode, buttons| {
+            let mut keys = [0; 256];
+            input.write(
+                &DEFAULT,
+                mode,
+                super::super::Pad { buttons, ..IDLE },
+                &mut keys,
+            );
+            keys
+        };
+        assert_eq!(frame(Play, 2)[0x39], 128);
+        assert_eq!(frame(Dialogue, 2), [0; 256]);
+        assert_eq!(frame(Dialogue, 2), [0; 256]);
+        frame(Dialogue, 0);
+        let confirm = frame(Dialogue, 2);
+        assert_eq!(confirm[0x1c], 128);
+        assert_eq!(confirm[1], 0);
+        assert_eq!(frame(Menu, 2), [0; 256]);
+        frame(Menu, 0);
+        assert_eq!(frame(Menu, 2)[1], 128);
+        assert_eq!(frame(Play, 2), [0; 256]);
+        frame(Play, 0);
+        assert_eq!(frame(Play, 128)[1], 128);
+        assert_eq!(frame(Menu, 128), [0; 256]);
+    }
+
+    #[test]
+    fn navigation_uses_context_and_reserves_page_buttons() {
+        use PadMode::{Dialogue, Menu};
+        let mut p = DEFAULT;
+        p.navigation = [[1 << 17, 16], [1 << 16, 0], [1 << 16, 0], [1 << 17, 0]];
+        let mut input = PadInput::default();
+        for (mode, buttons, key) in [
+            (Menu, 8192, 0x1c),
+            (Dialogue, 8192, 1),
+            (Menu, 4096, 1),
+            (Dialogue, 4096, 0x1c),
+            (Menu, 16, 0x1c),
+        ] {
+            let mut keys = [0; 256];
+            input.write(&p, mode, IDLE, &mut keys);
+            input.write(&p, mode, super::super::Pad { buttons, ..IDLE }, &mut keys);
+            let mut expected = [0; 256];
+            expected[key] = 128;
+            assert_eq!(keys, expected);
+        }
+    }
+
+    #[test]
+    fn stick_walk_run_and_button_modes() {
+        let mut input = PadInput::default();
+        let mut frame = |mode, x, y, buttons| {
+            let mut keys = [0; 256];
+            let mut profile = Profile {
+                run_mode: mode,
+                ..DEFAULT
+            };
+            profile.assign(9, 0x13);
+            input.write(
+                &profile,
+                PadMode::Play,
+                super::super::Pad {
+                    axes: [x, y, 0, 0, 0, 0],
+                    buttons,
+                    ..IDLE
+                },
+                &mut keys,
+            );
+            (keys[0x11] != 0, keys[0x13] != 0)
+        };
+        use RunMode::{Auto, Hold, Toggle};
+        assert_eq!(frame(Auto, 32768, 32768, 0), (false, false));
+        assert_eq!(frame(Auto, 32768, 16000, 0), (true, false));
+        assert_eq!(frame(Auto, 32768, 0, 0), (true, true));
+        assert_eq!(frame(Auto, 32768, 9500, 0), (true, true));
+        assert_eq!(frame(Auto, 32768, 13500, 0), (true, false));
+        assert_eq!(frame(Auto, 52000, 52000, 0), (true, true));
+        assert_eq!(frame(Hold, 65535, 32768, 0), (true, false));
+        assert_eq!(frame(Hold, 65535, 32768, 256), (true, true));
+        assert_eq!(frame(Hold, 65535, 32768, 0), (true, false));
+        assert_eq!(frame(Toggle, 32768, 32768, 256), (false, false));
+        assert_eq!(frame(Toggle, 65535, 32768, 256), (true, true));
+        assert_eq!(frame(Toggle, 65535, 32768, 0), (true, true));
+        assert_eq!(frame(Toggle, 65535, 32768, 256), (true, false));
+    }
+
+    #[test]
+    fn presets_persist_both_layouts_and_leave_override_alone() {
+        let mut presets = Presets::default();
+        let mut first = DEFAULT;
+        first.assign(5, 0x11);
+        first.buttons.swap(0, 9);
+        first.chords[9] = 0x11;
+        first.extra = [3, 8];
+        first.navigation[2] = [1 << 16, 1 << 17];
+        first.invert = true;
+        first.sensitivity = 170;
+        first.run_mode = RunMode::Toggle;
+        first.run_threshold = 68;
+        presets.store(" パッド = A ", first);
+        presets.store("B", DEFAULT);
+        let mut serialized = String::new();
+        presets.save(&mut serialized);
+        let mut read = Presets::default();
+        for line in serialized.lines() {
+            read.parse(line.strip_prefix("control_preset=").unwrap());
+        }
+        assert_eq!(presets, read);
+        let mut active = Profile {
+            enabled: false,
             ..DEFAULT
         };
-        profile.assign(9, 0x13);
-        input.write(
-            &profile,
-            PadMode::Play,
-            super::Pad {
-                axes: [x, y, 0, 0, 0, 0],
-                buttons,
-                ..IDLE
-            },
-            &mut keys,
+        read.load("パッド = A", &mut active);
+        assert_eq!(
+            active,
+            Profile {
+                enabled: false,
+                ..first
+            }
         );
-        (keys[0x11] != 0, keys[0x13] != 0)
-    };
-    use RunMode::{Auto, Hold, Toggle};
-    assert_eq!(frame(Auto, 32768, 32768, 0), (false, false));
-    assert_eq!(frame(Auto, 32768, 16000, 0), (true, false));
-    assert_eq!(frame(Auto, 32768, 0, 0), (true, true));
-    assert_eq!(frame(Auto, 32768, 9500, 0), (true, true));
-    assert_eq!(frame(Auto, 32768, 13500, 0), (true, false));
-    assert_eq!(frame(Auto, 52000, 52000, 0), (true, true));
-    assert_eq!(frame(Hold, 65535, 32768, 0), (true, false));
-    assert_eq!(frame(Hold, 65535, 32768, 256), (true, true));
-    assert_eq!(frame(Hold, 65535, 32768, 0), (true, false));
-    assert_eq!(frame(Toggle, 32768, 32768, 256), (false, false));
-    assert_eq!(frame(Toggle, 65535, 32768, 256), (true, true));
-    assert_eq!(frame(Toggle, 65535, 32768, 0), (true, true));
-    assert_eq!(frame(Toggle, 65535, 32768, 256), (true, false));
-}
-
-#[test]
-fn presets_persist_both_layouts_and_leave_override_alone() {
-    let mut presets = Presets::default();
-    let mut first = DEFAULT;
-    first.assign(5, 0x11);
-    first.buttons.swap(0, 9);
-    first.chords[9] = 0x11;
-    first.invert = true;
-    first.sensitivity = 170;
-    first.run_mode = RunMode::Toggle;
-    first.run_threshold = 68;
-    presets.store(" パッド = A ", first);
-    presets.store("B", DEFAULT);
-    let mut serialized = String::new();
-    presets.save(&mut serialized);
-    let mut read = Presets::default();
-    for line in serialized.lines() {
-        read.parse(line.strip_prefix("control_preset=").unwrap());
+        read.store("B", active);
+        assert_eq!(read.0["B"], first);
+        read.parse(r#"["B",{"sensitivity":0}]"#);
+        assert_eq!(read.0["B"], first);
     }
-    assert_eq!(presets, read);
-    let mut active = Profile {
-        enabled: false,
-        ..DEFAULT
-    };
-    read.load("パッド = A", &mut active);
-    assert_eq!(
-        active,
-        Profile {
-            enabled: false,
-            ..first
-        }
-    );
-    read.store("B", active);
-    assert_eq!(read.0["B"], first);
-    read.parse(r#"["B",{"sensitivity":0}]"#);
-    assert_eq!(read.0["B"], first);
-}
 
-#[test]
-fn reassigning_a_key_swaps_conflicts_and_round_trips() {
-    let mut layout = DEFAULT;
-    layout.assign(5, 0x11);
-    assert_eq!(layout.keys[2], 0x2d);
-    assert_eq!(layout.output(0x2d), 0x11);
-    let mut saved = String::new();
-    layout.save(&mut saved);
-    let mut loaded = DEFAULT;
-    loaded.parse_keys(
-        saved
-            .lines()
-            .next()
-            .unwrap()
-            .strip_prefix("keyboard=")
-            .unwrap(),
-    );
-    assert_eq!(loaded, layout);
-}
+    #[test]
+    fn reassigning_a_key_swaps_conflicts_and_round_trips() {
+        let mut layout = DEFAULT;
+        layout.assign(5, 0x11);
+        assert_eq!(layout.keys[2], 0x2d);
+        assert_eq!(layout.output(0x2d), 0x11);
+        let mut saved = String::new();
+        layout.save(&mut saved);
+        let mut loaded = DEFAULT;
+        loaded.parse_keys(
+            saved
+                .lines()
+                .next()
+                .unwrap()
+                .strip_prefix("keyboard=")
+                .unwrap(),
+        );
+        assert_eq!(loaded, layout);
+    }
 
-#[test]
-fn radial_limits() {
-    assert_eq!(stick(32768, 33000), [0.; 2]);
-    let [x, y] = stick(65535, 0);
-    assert!((x.hypot(y) - 1.).abs() < 0.0001 && x > 0. && y < 0.);
+    #[test]
+    fn radial_limits() {
+        assert_eq!(stick(32768, 33000), [0.; 2]);
+        let [x, y] = stick(65535, 0);
+        assert!((x.hypot(y) - 1.).abs() < 0.0001 && x > 0. && y < 0.);
+    }
 }

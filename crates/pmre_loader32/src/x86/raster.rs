@@ -469,6 +469,10 @@ fn draw_inner(state: &DeviceState, prepared: &Prepared) {
         z_format,
         tfactor: unpack_color(state.render_states[RS_TEXTUREFACTOR]),
         fog_color: unpack_color(state.render_states[RS_FOGCOLOR]),
+        fog_range: super::bridge::fog_range(
+            f32::from_bits(state.render_states[RS_FOGTABLESTART]),
+            f32::from_bits(state.render_states[RS_FOGTABLEEND]),
+        ),
         pipe: &pipeline,
         target: &mut target_state,
         zbuf: z_state.as_deref_mut(),
@@ -493,24 +497,6 @@ fn draw_inner(state: &DeviceState, prepared: &Prepared) {
 
 fn inside_near(v: &ClipVertex) -> bool {
     v.pos[2] >= 0. && v.pos[3] > 1e-6
-}
-
-#[test]
-fn near_plane_clips_to_at_most_four_vertices() {
-    for (depths, expected) in [
-        ([-1., -1., -1.], 0),
-        ([1., -1., -1.], 3),
-        ([1., 1., -1.], 4),
-        ([1., 1., 1.], 3),
-    ] {
-        let vertices = depths.map(|z| ClipVertex {
-            pos: [0., 0., z, 1.],
-            ..Default::default()
-        });
-        let polygon = clip_near(vertices.each_ref());
-        assert_eq!(polygon.len(), expected);
-        assert!(polygon.iter().all(inside_near));
-    }
 }
 
 /// A single clipping plane can turn one triangle into at most a quad.
@@ -797,6 +783,7 @@ struct RasterContext<'a, 'b> {
     z_format: (usize, f32),
     tfactor: [f32; 4],
     fog_color: [f32; 4],
+    fog_range: [f32; 2],
 }
 
 fn compare(func: u32, value: f32, reference: f32) -> bool {
@@ -1012,8 +999,7 @@ impl RasterContext<'_, '_> {
                     } else {
                         z
                     };
-                    let start = f32::from_bits(rs[RS_FOGTABLESTART]);
-                    let end = f32::from_bits(rs[RS_FOGTABLEEND]);
+                    let [start, end] = self.fog_range;
                     let density = f32::from_bits(rs[RS_FOGTABLEDENSITY]);
                     match mode {
                         1 => (-density * depth).exp(),
@@ -1200,6 +1186,29 @@ fn clear_inner(target: &ComRef<Surface>, rects: &[D3dRect], flags: u32, color: u
                 ((1u64 << (bytes * 8)) - 1) as f32
             };
             fill(&mut s, (z.clamp(0.0, 1.0) * max) as u32);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn near_plane_clips_to_at_most_four_vertices() {
+        for (depths, expected) in [
+            ([-1., -1., -1.], 0),
+            ([1., -1., -1.], 3),
+            ([1., 1., -1.], 4),
+            ([1., 1., 1.], 3),
+        ] {
+            let vertices = depths.map(|z| ClipVertex {
+                pos: [0., 0., z, 1.],
+                ..Default::default()
+            });
+            let polygon = clip_near(vertices.each_ref());
+            assert_eq!(polygon.len(), expected);
+            assert!(polygon.iter().all(inside_near));
         }
     }
 }

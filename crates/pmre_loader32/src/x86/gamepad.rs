@@ -53,7 +53,7 @@ pub fn set_remote(pad: Option<Pad>) {
     *REMOTE.lock().unwrap() = pad.map(|mut p| {
         p.name = IDLE.name;
         p.axes = p.axes.map(|v| v.min(65535));
-        p.buttons &= 0xfff;
+        p.buttons &= 0x3fff;
         p.pov = p.pov.min(JOY_POVCENTERED);
         p
     });
@@ -122,11 +122,28 @@ fn poll_loop() {
                 Button::LeftTrigger2,
                 Button::RightTrigger2,
             ];
-            let buttons = order
+            let mut buttons = order
                 .iter()
                 .enumerate()
                 .filter(|(_, b)| g.is_pressed(**b))
                 .fold(0u32, |acc, (i, _)| acc | (1 << i));
+            // The Windows raw DualShock 4 mapping exposes Guide and
+            // touchpad click as buttons 12 and 13. gilrs has no named
+            // touchpad button, but keeps the original WGI event codes.
+            if matches!(
+                (g.vendor_id(), g.product_id()),
+                (Some(0x054c), Some(0x05c4 | 0x09cc | 0x0ba0))
+            ) {
+                for (code, data) in g.state().buttons() {
+                    let index = code.into_u32();
+                    if matches!(index, 12 | 13) && data.is_pressed() {
+                        buttons |= 1 << index;
+                    }
+                }
+            }
+            if g.is_pressed(Button::Mode) {
+                buttons |= 1 << 12;
+            }
             let (up, down, left, right) = (
                 g.is_pressed(Button::DPadUp),
                 g.is_pressed(Button::DPadDown),
@@ -239,8 +256,8 @@ pub unsafe extern "system" fn joy_get_pos_ex(id: u32, info: *mut u8) -> u32 {
         for (i, v) in p.axes.iter().enumerate() {
             wr(info, 8usize.saturating_add(i.saturating_mul(4)), *v);
         }
-        wr(info, 32, p.buttons);
-        wr(info, 36, p.buttons.count_ones());
+        wr(info, 32, p.buttons & 0xfff);
+        wr(info, 36, (p.buttons & 0xfff).count_ones());
         wr(info, 40, p.pov);
     }
     MMSYSERR_NOERROR

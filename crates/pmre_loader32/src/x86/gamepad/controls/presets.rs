@@ -240,35 +240,40 @@ impl PresetPicker {
     }
 }
 
-#[test]
-fn legacy_migration_retains_conflicts_and_refreshes_files() {
-    let dir = std::env::temp_dir().join(format!(
-        "pmre-presets-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    let name = "../テスト: A";
-    let mut old = Presets::default();
-    old.store(name, Profile::default());
-    old.store("B", Profile::default());
-    assert!(old.migrate(&dir));
-    assert!(old.0.is_empty());
-    assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
-    let changed = Profile {
-        sensitivity: 140,
-        ..Default::default()
-    };
-    write(&dir, name, &changed, true).unwrap();
-    old.store(name, Profile::default());
-    assert!(!old.migrate(&dir));
-    assert_eq!(old.0.len(), 1);
-    let mut read = Presets::default();
-    read.refresh(&dir).unwrap();
-    assert_eq!(read.0[name], changed);
-    fs::remove_file(path(&dir, name)).unwrap();
-    fs::remove_file(path(&dir, "B")).unwrap();
-    fs::remove_dir(dir).unwrap();
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_migration_retains_conflicts_and_refreshes_files() {
+        let dir = std::env::temp_dir().join(format!(
+            "pmre-presets-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let name = "../テスト: A";
+        let mut old = Presets::default();
+        old.store(name, Profile::default());
+        old.store("B", Profile::default());
+        assert!(old.migrate(&dir));
+        assert!(old.0.is_empty());
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+        let changed = Profile {
+            sensitivity: 140,
+            ..Default::default()
+        };
+        write(&dir, name, &changed, true).unwrap();
+        old.store(name, Profile::default());
+        assert!(!old.migrate(&dir));
+        assert_eq!(old.0.len(), 1);
+        let mut read = Presets::default();
+        read.refresh(&dir).unwrap();
+        assert_eq!(read.0[name], changed);
+        fs::remove_file(path(&dir, name)).unwrap();
+        fs::remove_file(path(&dir, "B")).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
 }
