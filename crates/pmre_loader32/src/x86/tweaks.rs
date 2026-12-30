@@ -305,6 +305,36 @@ const MOUSE_ENABLED: u32 = 0x004B_C19C;
 /// The input mode the game last switched to.
 const INPUT_MODE: u32 = 0x006D_841C;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PadMode {
+    Play,
+    Dialogue,
+    Menu,
+}
+
+pub fn pad_mode() -> PadMode {
+    let base = BASE.load(Ordering::Relaxed);
+    if base == 0 {
+        return PadMode::Menu;
+    }
+    // The inventory runs a nested loop that may keep the dialogue input
+    // mode. Its own active flag takes priority over that mode.
+    let field = |at: u32| {
+        // SAFETY: these aligned words are inside the verified image.
+        unsafe {
+            std::ptr::read_volatile(base.wrapping_add(at.wrapping_sub(PREFERRED_BASE)) as *const u32)
+        }
+    };
+    if field(0x6cf6a0) != 0 {
+        return PadMode::Menu;
+    }
+    match field(INPUT_MODE) {
+        4 => PadMode::Dialogue,
+        0 if field(MOUSE_ENABLED) != 0 => PadMode::Play,
+        _ => PadMode::Menu,
+    }
+}
+
 /// Whether the game currently uses the mouse; `None` before the checked
 /// executable is loaded.
 pub fn game_uses_mouse() -> Option<bool> {

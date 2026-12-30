@@ -9,7 +9,7 @@ pub static GOD: AtomicBool = AtomicBool::new(false);
 pub static JUMP: AtomicBool = AtomicBool::new(false);
 pub static NOCLIP: AtomicBool = AtomicBool::new(false);
 
-// Wall passing is a jump mode. Turning it off keeps ordinary infinite jumps.
+// Keep infinite jumps available for getting back onto the map.
 pub fn set_switch(flag: &AtomicBool, on: bool) {
     if on && std::ptr::eq(flag, &NOCLIP) {
         JUMP.store(true, Relaxed);
@@ -232,10 +232,12 @@ pub(super) fn health() {
         return;
     }
     if let Some(hp) = super::inventory::current() {
-        // Refresh the game's own hit cooldown to prevent knockback and
-        // hit reactions even when the HP subtraction was suppressed.
-        if f32::from_bits(get(0x6d1fa8)) < 0.1 {
-            set(0x6d1fa8, 0.1f32.to_bits());
+        // The rope update (0x44fc04) treats any positive hit timer as
+        // a forced drop. Clear even the protection left by the prior tick.
+        let timer = get(0x6d1fa8);
+        let next = protected_timer(get(0x6d1d60) == va(0x4b73b0), f32::from_bits(timer));
+        if next.to_bits() != timer {
+            set(0x6d1fa8, next.to_bits());
         }
         if get(hp).cast_signed() < 100 {
             // Update the inventory and the HUD together as the game's heal code does.
@@ -244,12 +246,28 @@ pub(super) fn health() {
     }
 }
 
+fn protected_timer(on_rope: bool, current: f32) -> f32 {
+    if on_rope { 0. } else { current.max(0.1) }
+}
+
 fn airborne() -> bool {
     matches!(get(0x6d1d60).wrapping_sub(va(0x4b7320)), 0 | 0x30 | 0x60)
 }
 
 pub(super) fn player_active() -> bool {
     get(STATE) == 2 && get(MENU) == 0 && get(PAUSED) == 0 && get(0x4b7208) == va(0x6d1d00)
+}
+
+// The walking state uses a separate horizontal sweep after floor and
+// water handling. Reset its contact flag and bypass dynamic obstacles
+// for one tick, leaving the native vertical update intact.
+pub(super) extern "C" fn ground_walls() {
+    if NOCLIP.load(Relaxed) && player_active() && get(0x6d1d60) == va(0x4b7248) {
+        set(0x6d1e58, 0);
+        set(0x6d2090, 1);
+    } else {
+        invoke!(0x44c1dd);
+    }
 }
 
 // The jump, Jedi jump and fall tables share this horizontal wall test.
@@ -345,6 +363,14 @@ pub(super) fn jump() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn god_mode_does_not_force_a_rope_drop() {
+        let timer = protected_timer(false, 0.);
+        assert!(timer > 0.);
+        assert_eq!(protected_timer(true, timer), 0.);
+        assert_eq!(protected_timer(true, 0.25), 0.);
+        assert_eq!(protected_timer(false, 0.25), 0.25);
+    }
     #[test]
     fn noclip_enables_jump_and_switching_jump_off_clears_both() {
         let mut line = [0; 32];

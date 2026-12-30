@@ -132,25 +132,10 @@ impl Frame {
         }
         let sx = rect.width() / self.width;
         let sy = rect.height() / self.height;
-        let left = rect.center().x - 300. * sx;
         let right = rect.center().x + 300. * sx;
         let size = (height as f32 * 1.09).min(18.) * sy;
         let lines = &mut self.lines[..self.used];
-        for line in lines.iter() {
-            let y = rect.top() + line.y * sy;
-            let band = egui::Rect::from_min_max(
-                egui::pos2(left, y - 9. * sy),
-                egui::pos2(right, y + 9. * sy),
-            );
-            painter.rect_filled(band, 0., Color32::from_black_alpha(152));
-            if line.selected {
-                painter.rect_filled(
-                    egui::Rect::from_min_size(band.min, egui::vec2(3. * sx, band.height())),
-                    0.,
-                    Color32::from_rgb(255, 214, 89),
-                );
-            }
-        }
+        // The engine already drew the backdrop for each dialogue block.
         let generation = GENERATION.load(Ordering::Relaxed);
         for line in lines {
             let x = rect.left() + line.x * sx;

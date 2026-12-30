@@ -41,6 +41,7 @@ const FOG: u32 = 64u;
 const SPECULAR: u32 = 128u;
 const FLAT: u32 = 256u;
 const CLEAR: u32 = 512u;
+const OUTDOOR_SKY: u32 = 1024u;
 
 const TOP_LEGACY_MODULATE_ALPHA: u32 = 256u;
 
@@ -187,6 +188,24 @@ fn coords(stage: Stage, uv: vec4<f32>) -> vec2<f32> {
 @fragment
 fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     if (draw.flags & CLEAR) != 0u {
+        if (draw.flags & OUTDOOR_SKY) != 0u {
+            // Reconstruct the world ray so the horizon and light stay
+            // stationary as the camera turns. Fog is unused on clears.
+            let v = draw.fog;
+            let x = (in.uv.x - 0.5) * draw.screen.x / draw.screen.y;
+            let y = 0.5 - in.uv.y;
+            let forward = v.y - y * v.x;
+            let ray = normalize(vec3<f32>(x*v.w - forward*v.z, x*v.z + forward*v.w, v.x + y*v.y));
+            let elevation = smoothstep(-0.04, 0.39, ray.z);
+            let fog = draw.tfactor.rgb;
+            let blue = fog.b > fog.r;
+            let light = select(vec3<f32>(1.0, 0.86, 0.69), vec3<f32>(0.83, 0.92, 1.0), blue);
+            let haze = mix(fog, light, 0.65 * smoothstep(-0.13, 0.09, ray.z));
+            let zenith = select(vec3<f32>(0.44, 0.67, 0.83), vec3<f32>(0.17, 0.49, 0.9), blue);
+            let sky = mix(haze, zenith, elevation);
+            let glow = pow(max(dot(ray, normalize(vec3<f32>(0.74, 0.58, 0.32))), 0.0), 16.0);
+            return vec4<f32>(mix(sky, vec3<f32>(1.0,0.93,0.79), 0.65*glow), 1.0);
+        }
         return draw.tfactor;
     }
     let flat = (draw.flags & FLAT) != 0u;

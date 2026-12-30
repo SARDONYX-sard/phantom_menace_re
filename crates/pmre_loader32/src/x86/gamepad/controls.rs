@@ -73,7 +73,26 @@ const ACTIONS: [(Msg, usize); 23] = [
     (Msg::ControlsForward, 0x11),
     (Msg::ControlsBackward, 0x1f),
 ];
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RunMode {
+    Auto,
+    Toggle,
+    Hold,
+}
+impl RunMode {
+    pub fn parse(value: &str) -> Self {
+        match value {
+            "toggle" => Self::Toggle,
+            "hold" => Self::Hold,
+            _ => Self::Auto,
+        }
+    }
+}
+
 const DEFAULT: Profile = Profile {
+    run_mode: RunMode::Auto,
+    run_threshold: 75,
     keys: [
         0x1e, 0x20, 0x11, 0x1f, 0x1d, 0x2d, 0x2c, 0x38, 0x39, 0x2a, 0x3f, 2, 3, 4, 5, 6, 7, 0x1a,
         0x1b, 0x10,
@@ -94,6 +113,8 @@ pub struct Profile {
     #[serde(skip)]
     pub enabled: bool,
     pub sensitivity: u32,
+    pub run_mode: RunMode,
+    pub run_threshold: u8,
     pub invert: bool,
     buttons: [u8; 12],
     dpad: [u8; 4],
@@ -139,6 +160,16 @@ impl Profile {
             "pad_sensitivity={}\npad_invert={}",
             self.sensitivity,
             u8::from(self.invert)
+        );
+        let mode = match self.run_mode {
+            RunMode::Auto => "auto",
+            RunMode::Toggle => "toggle",
+            RunMode::Hold => "hold",
+        };
+        let _ = writeln!(
+            out,
+            "pad_run={mode}\npad_run_threshold={}",
+            self.run_threshold
         );
         let _ = write!(out, "modern_pad={}\npad_buttons=", u8::from(self.enabled));
         for b in self.buttons.into_iter().chain(self.dpad) {
@@ -304,6 +335,7 @@ impl Presets {
     pub fn parse(&mut self, line: &str) {
         if let Ok((name, p)) = serde_json::from_str::<(String, Profile)>(line)
             && (25..=250).contains(&p.sensitivity)
+            && (35..=95).contains(&p.run_threshold)
             && p.valid_chords()
             && p.buttons
                 .iter()
@@ -326,105 +358,12 @@ impl Presets {
     }
 }
 
-#[derive(Default)]
-pub struct PresetPicker {
-    name: String,
-    deleting: bool,
-    pub recording: Option<bindings::Recording>,
-}
-impl PresetPicker {
-    fn show(
-        &mut self,
-        ui: &mut egui::Ui,
-        presets: &mut Presets,
-        p: &mut Profile,
-        capture: &mut Option<usize>,
-    ) {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr(Msg::ControlsPreset));
-            let edit = ui.add(
-                egui::TextEdit::singleline(&mut self.name)
-                    .hint_text(tr(Msg::ControlsPresetName))
-                    .desired_width(140.)
-                    .char_limit(48),
-            );
-            if edit.has_focus() {
-                *capture = None;
-            }
-            if edit.changed() {
-                self.deleting = false;
-            }
-            ui.add_enabled_ui(!presets.0.is_empty(), |ui| {
-                ui.menu_button(tr(Msg::ControlsSaved), |ui| {
-                    egui::ScrollArea::vertical()
-                        .max_height(200.)
-                        .show(ui, |ui| {
-                            for name in presets.0.keys() {
-                                if ui.selectable_label(self.name == *name, name).clicked() {
-                                    self.name.clone_from(name);
-                                    self.deleting = false;
-                                    *capture = None;
-                                    ui.close();
-                                }
-                            }
-                        });
-                });
-            });
-            let name = self.name.trim();
-            let current = presets.0.get(name);
-            let exists = current.is_some();
-            let same = current == Some(p);
-            if ui
-                .add_enabled(exists, egui::Button::new(tr(Msg::ControlsLoad)))
-                .clicked()
-            {
-                presets.load(name, p);
-                self.deleting = false;
-                *capture = None;
-            }
-            let save = if exists {
-                Msg::ControlsOverwrite
-            } else {
-                Msg::ControlsSave
-            };
-            if ui
-                .add_enabled(!name.is_empty() && !same, egui::Button::new(tr(save)))
-                .clicked()
-            {
-                presets.store(name, *p);
-                self.deleting = false;
-                *capture = None;
-            }
-            if ui
-                .add_enabled(exists, egui::Button::new(tr(Msg::ControlsDelete)))
-                .clicked()
-            {
-                self.deleting = true;
-            }
-        });
-        if self.deleting {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(super::super::i18n::trf(
-                    Msg::ControlsDeletePrompt,
-                    &[&self.name],
-                ));
-                if ui.button(tr(Msg::ControlsDelete)).clicked() {
-                    presets.0.remove(self.name.trim());
-                    self.name.clear();
-                    self.deleting = false;
-                }
-                if ui.button(tr(Msg::DialogCancel)).clicked() {
-                    self.deleting = false;
-                }
-            });
-        }
-    }
-}
+mod presets;
+pub use presets::PresetPicker;
 
 pub fn settings(
     ui: &mut egui::Ui,
     p: &mut Profile,
-    presets: &mut Presets,
     picker: &mut PresetPicker,
     capture: &mut Option<usize>,
     keyboard_tab: &mut bool,
@@ -437,9 +376,9 @@ pub fn settings(
         return;
     }
     if picker.recording.is_none() {
-        picker.show(ui, presets, p, capture);
+        picker.show(ui, p, capture);
     } else {
-        ui.add_enabled_ui(false, |ui| picker.show(ui, presets, p, capture));
+        ui.add_enabled_ui(false, |ui| picker.show(ui, p, capture));
     }
     ui.horizontal(|ui| {
         ui.selectable_value(keyboard_tab, false, tr(Msg::ControlsController));
@@ -458,6 +397,25 @@ pub fn settings(
         ui.add(egui::Slider::new(&mut p.sensitivity, 25..=250).suffix("%"));
         ui.checkbox(&mut p.invert, tr(Msg::ControlsInvertY));
     });
+    ui.horizontal_wrapped(|ui| {
+        ui.label(tr(Msg::ControlsRun));
+        ui.selectable_value(&mut p.run_mode, RunMode::Auto, tr(Msg::ControlsRunAuto));
+        ui.selectable_value(&mut p.run_mode, RunMode::Toggle, tr(Msg::ControlsRunToggle));
+        ui.selectable_value(&mut p.run_mode, RunMode::Hold, tr(Msg::ControlsRunHold));
+    });
+    if p.run_mode == RunMode::Auto {
+        ui.horizontal(|ui| {
+            ui.label(tr(Msg::ControlsRunThreshold));
+            ui.add(egui::Slider::new(&mut p.run_threshold, 35..=95).suffix("%"));
+            let pad = super::snapshot(true);
+            let tilt = travel(stick(pad.axes[0], pad.axes[1]));
+            ui.add(
+                egui::ProgressBar::new(tilt)
+                    .desired_width(100.)
+                    .show_percentage(),
+            );
+        });
+    }
     bindings::editor(ui, p, &mut picker.recording);
     if ui.button(tr(Msg::ControlsResetPad)).clicked() {
         picker.recording = None;
@@ -465,19 +423,22 @@ pub fn settings(
         p.chords = DEFAULT.chords;
         p.buttons = DEFAULT.buttons;
         p.sensitivity = DEFAULT.sensitivity;
+        p.run_mode = DEFAULT.run_mode;
+        p.run_threshold = DEFAULT.run_threshold;
         p.invert = false;
     }
 }
 
+const DEAD_ZONE: f32 = 0.18;
 // Radial dead zone keeps cardinal and diagonal travel at the same maximum speed.
 fn stick(x: u32, y: u32) -> [f32; 2] {
     let x = (x as f32 - 32767.5) / 32767.5;
     let y = (y as f32 - 32767.5) / 32767.5;
     let len = x.hypot(y);
-    if len <= 0.18 {
+    if len <= DEAD_ZONE {
         return [0.; 2];
     }
-    let scale = (len.min(1.) - 0.18) / (0.82 * len);
+    let scale = (len.min(1.) - DEAD_ZONE) / ((1. - DEAD_ZONE) * len);
     [x * scale, y * scale]
 }
 #[derive(Default, Clone, Copy)]
@@ -485,6 +446,13 @@ pub struct Sample {
     pub left: [f32; 2],
     pub right: [f32; 2],
     pub lock: bool,
+}
+fn travel([x, y]: [f32; 2]) -> f32 {
+    if x == 0. && y == 0. {
+        0.
+    } else {
+        DEAD_ZONE + (1. - DEAD_ZONE) * x.hypot(y)
+    }
 }
 pub fn sample() -> Sample {
     let profile = *PROFILE.lock().unwrap();
@@ -507,58 +475,137 @@ pub fn sample() -> Sample {
         lock: input::key_down(profile.keys[19]),
     }
 }
-pub fn keyboard(keys: &mut [u8; 256]) {
-    let profile = *PROFILE.lock().unwrap();
-    if !profile.enabled {
-        bindings::reset();
-        return;
-    }
-    let p = pad(0).unwrap_or(IDLE);
-    let [x, y] = stick(p.axes[0], p.axes[1]);
+use tweaks::PadMode;
 
-    let play = tweaks::game_uses_mouse() == Some(true);
-    let mut press = |key: usize| {
-        if key != 0 {
-            keys[key] = 128;
+#[derive(Default)]
+struct PadInput {
+    mode: Option<PadMode>,
+    previous: u16,
+    blocked: u16,
+    stick_held: bool,
+    wait_center: bool,
+    resolver: bindings::Resolver,
+    running: bool,
+    run_pressed: bool,
+    run_mode: Option<RunMode>,
+}
+
+thread_local! {static INPUT:std::cell::RefCell<PadInput>=std::cell::RefCell::default();}
+
+impl PadInput {
+    fn actions(&mut self, p: &Profile, held: u16, tilt: f32) -> u32 {
+        const RUN: u32 = 1 << 8;
+        const MOVE: u32 = 0b1111 << 19;
+        let mut active = self.resolver.update(p, held, std::time::Instant::now());
+        let down = active & RUN != 0;
+        if self.run_mode != Some(p.run_mode) {
+            self.running = false;
+            self.run_pressed = false;
+            self.run_mode = Some(p.run_mode);
         }
-    };
-    if play {
-        let active = bindings::resolve(&profile, bindings::mask(p));
-        for (id, &(_, key)) in ACTIONS.iter().enumerate().skip(1) {
-            if active & (1 << id) != 0 {
-                press(profile.output(key));
+        match p.run_mode {
+            RunMode::Auto => {
+                // Compare physical travel (before dead-zone rescaling).
+                // Release eight percentage points lower to avoid flicker.
+                let threshold =
+                    f32::from(p.run_threshold) * 0.01 - if self.running { 0.08 } else { 0. };
+                self.running = tilt >= threshold;
+                if self.running {
+                    active |= RUN;
+                }
             }
+            RunMode::Toggle => {
+                if down && !self.run_pressed {
+                    self.running = !self.running;
+                }
+                active &= !RUN;
+                // Remember the toggle at rest without holding Shift over keyboard play.
+                if self.running && (tilt > 0. || active & MOVE != 0) {
+                    active |= RUN;
+                }
+            }
+            RunMode::Hold => {}
         }
-        if x != 0. || y != 0. {
-            press(usize::from(profile.keys[if y > 0.25 { 3 } else { 2 }]));
+        self.run_pressed = down;
+        active
+    }
+
+    fn write(&mut self, profile: &Profile, mode: PadMode, p: super::Pad, keys: &mut [u8; 256]) {
+        let raw = bindings::mask(p);
+        let mut left = stick(p.axes[0], p.axes[1]);
+        let moving = left != [0.; 2];
+        if self.mode != Some(mode) {
+            // Do not reinterpret a held interact button as Escape when
+            // dialogue starts, or a menu confirm as jump on the way back.
+            self.blocked = self.previous;
+            self.wait_center = self.stick_held;
+            self.resolver = bindings::Resolver::default();
+            self.run_mode = None;
+            self.mode = Some(mode);
         }
-    } else {
-        bindings::reset();
-        for (bit, key) in [(1, 28), (2, 1), (16, 0xc9), (32, 0xd1), (128, 1)] {
-            if p.buttons & bit != 0 {
-                press(key);
+        self.previous = raw;
+        self.blocked &= raw;
+        let held = raw & !self.blocked;
+        self.stick_held = moving;
+        self.wait_center &= moving;
+        if self.wait_center {
+            left = [0.; 2];
+        }
+        let [x, y] = left;
+        if mode == PadMode::Play {
+            let tilt = travel(left);
+            let active = self.actions(profile, held, tilt);
+            for (id, &(_, key)) in ACTIONS.iter().enumerate().skip(1) {
+                if active & (1 << id) != 0 {
+                    keys[profile.output(key)] = 128;
+                }
+            }
+            if tilt > 0. {
+                keys[usize::from(profile.keys[2])] = 128;
+            }
+            return;
+        }
+        let back = if mode == PadMode::Dialogue { 0x1c } else { 1 };
+        for (bit, key) in [(1, 28), (2, back), (16, 0xc9), (32, 0xd1), (128, 1)] {
+            if held & bit != 0 {
+                keys[key] = 128;
             }
         }
         if x.abs().max(y.abs()) > 0.55 {
-            press(if x.abs() > y.abs() {
+            let key = if x.abs() > y.abs() {
                 if x > 0. { 0xcd } else { 0xcb }
             } else if y > 0. {
                 0xd0
             } else {
                 0xc8
-            });
+            };
+            keys[key] = 128;
         }
+        let direction = match held >> 12 {
+            1 => 0xc8,
+            2 => 0xcd,
+            4 => 0xd0,
+            8 => 0xcb,
+            _ => return,
+        };
+        keys[direction] = 128;
     }
-    if play {
+}
+
+pub fn keyboard(keys: &mut [u8; 256]) {
+    let profile = *PROFILE.lock().unwrap();
+    if !profile.enabled
+        || (!super::ACTIVE.load(std::sync::atomic::Ordering::Relaxed)
+            && super::REMOTE
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_none())
+    {
+        INPUT.set(PadInput::default());
         return;
     }
-    match p.pov {
-        0 => press(0xc8),
-        9000 => press(0xcd),
-        18000 => press(0xd0),
-        27000 => press(0xcb),
-        _ => {}
-    }
+    let p = pad(0).unwrap_or(IDLE);
+    INPUT.with_borrow_mut(|input| input.write(&profile, tweaks::pad_mode(), p, keys));
 }
 
 pub fn script(axes: [i16; 4], buttons: u16) {
@@ -570,6 +617,69 @@ pub fn script(axes: [i16; 4], buttons: u16) {
     }));
 }
 #[test]
+fn conversation_and_inventory_require_fresh_presses() {
+    use PadMode::{Dialogue, Menu, Play};
+    let mut input = PadInput::default();
+    let mut frame = |mode, buttons| {
+        let mut keys = [0; 256];
+        input.write(&DEFAULT, mode, super::Pad { buttons, ..IDLE }, &mut keys);
+        keys
+    };
+    assert_eq!(frame(Play, 2)[0x39], 128);
+    assert_eq!(frame(Dialogue, 2), [0; 256]);
+    assert_eq!(frame(Dialogue, 2), [0; 256]);
+    frame(Dialogue, 0);
+    let confirm = frame(Dialogue, 2);
+    assert_eq!(confirm[0x1c], 128);
+    assert_eq!(confirm[1], 0);
+    assert_eq!(frame(Menu, 2), [0; 256]);
+    frame(Menu, 0);
+    assert_eq!(frame(Menu, 2)[1], 128);
+    assert_eq!(frame(Play, 2), [0; 256]);
+    frame(Play, 0);
+    assert_eq!(frame(Play, 128)[1], 128);
+    assert_eq!(frame(Menu, 128), [0; 256]);
+}
+
+#[test]
+fn stick_walk_run_and_button_modes() {
+    let mut input = PadInput::default();
+    let mut frame = |mode, x, y, buttons| {
+        let mut keys = [0; 256];
+        let mut profile = Profile {
+            run_mode: mode,
+            ..DEFAULT
+        };
+        profile.assign(9, 0x13);
+        input.write(
+            &profile,
+            PadMode::Play,
+            super::Pad {
+                axes: [x, y, 0, 0, 0, 0],
+                buttons,
+                ..IDLE
+            },
+            &mut keys,
+        );
+        (keys[0x11] != 0, keys[0x13] != 0)
+    };
+    use RunMode::{Auto, Hold, Toggle};
+    assert_eq!(frame(Auto, 32768, 32768, 0), (false, false));
+    assert_eq!(frame(Auto, 32768, 16000, 0), (true, false));
+    assert_eq!(frame(Auto, 32768, 0, 0), (true, true));
+    assert_eq!(frame(Auto, 32768, 9500, 0), (true, true));
+    assert_eq!(frame(Auto, 32768, 13500, 0), (true, false));
+    assert_eq!(frame(Auto, 52000, 52000, 0), (true, true));
+    assert_eq!(frame(Hold, 65535, 32768, 0), (true, false));
+    assert_eq!(frame(Hold, 65535, 32768, 256), (true, true));
+    assert_eq!(frame(Hold, 65535, 32768, 0), (true, false));
+    assert_eq!(frame(Toggle, 32768, 32768, 256), (false, false));
+    assert_eq!(frame(Toggle, 65535, 32768, 256), (true, true));
+    assert_eq!(frame(Toggle, 65535, 32768, 0), (true, true));
+    assert_eq!(frame(Toggle, 65535, 32768, 256), (true, false));
+}
+
+#[test]
 fn presets_persist_both_layouts_and_leave_override_alone() {
     let mut presets = Presets::default();
     let mut first = DEFAULT;
@@ -578,6 +688,8 @@ fn presets_persist_both_layouts_and_leave_override_alone() {
     first.chords[9] = 0x11;
     first.invert = true;
     first.sensitivity = 170;
+    first.run_mode = RunMode::Toggle;
+    first.run_threshold = 68;
     presets.store(" パッド = A ", first);
     presets.store("B", DEFAULT);
     let mut serialized = String::new();

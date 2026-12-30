@@ -52,6 +52,7 @@ const F_FOG: u32 = 64;
 const F_SPECULAR: u32 = 128;
 const F_FLAT: u32 = 256;
 const F_CLEAR: u32 = 512;
+const F_OUTDOOR_SKY: u32 = 1024;
 
 struct Context {
     limits: wgpu::Limits,
@@ -1248,6 +1249,14 @@ pub fn clear(target: &ComRef<Surface>, rects: &[D3dRect], flags: u32, color: u32
             .map(|d| (d.id, d.view.clone()));
         let mut u = Uniform::new(t.width, t.height);
         u.flags = F_CLEAR;
+        if covers
+            && clear_color
+            && clear_depth
+            && let Some(view) = super::bridge::controller::outdoor_sky(color)
+        {
+            u.flags |= F_OUTDOOR_SKY;
+            u.fog = view;
+        }
         let mut c = unpack_color(color);
         c[3] = 1.0;
         u.tfactor = c;
@@ -1265,7 +1274,12 @@ pub fn clear(target: &ComRef<Surface>, rects: &[D3dRect], flags: u32, color: u32
         let quads = rects.iter().flat_map(|rect| {
             let (x1, y1) = (rect.x1 as f32 - 0.5, rect.y1 as f32 - 0.5);
             let (x2, y2) = (rect.x2 as f32 - 0.5, rect.y2 as f32 - 0.5);
-            let v = |x, y| gpu_vertex_raw([x, y, z_value, 1.0], [0.0, 0.0]);
+            let v = |x: f32, y: f32| {
+                gpu_vertex_raw(
+                    [x, y, z_value, 1.0],
+                    [(x + 0.5) / u.screen[0], (y + 0.5) / u.screen[1]],
+                )
+            };
             [
                 v(x1, y1),
                 v(x2, y1),

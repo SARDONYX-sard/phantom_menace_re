@@ -20,8 +20,54 @@ pub const RESOLUTIONS: [(u32, u32); 7] = [
     (1920, 1080),
 ];
 
+/// Outer position and client size in egui points, before maximization.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WindowGeometry {
+    pub normal: Option<[i32; 4]>,
+    pub maximized: bool,
+}
+
+impl WindowGeometry {
+    fn parse_rect(value: &str) -> Option<[i32; 4]> {
+        let mut parts = value.split(',');
+        let mut rect = [0; 4];
+        for v in &mut rect {
+            *v = parts.next()?.trim().parse().ok()?;
+        }
+        (parts.next().is_none() && Self::valid(rect)).then_some(rect)
+    }
+
+    fn valid([x, y, w, h]: [i32; 4]) -> bool {
+        x > -32000
+            && y > -32000
+            && x < 32000
+            && y < 32000
+            && (1..=32000).contains(&w)
+            && (1..=32000).contains(&h)
+    }
+
+    pub fn update(&mut self, vp: &eframe::egui::ViewportInfo) {
+        if vp.minimized == Some(true) || vp.fullscreen == Some(true) {
+            return;
+        }
+        let was_maximized = self.maximized;
+        self.maximized = vp.maximized.unwrap_or(was_maximized);
+        if !was_maximized
+            && !self.maximized
+            && let (Some(outer), Some(inner)) = (vp.outer_rect, vp.inner_rect)
+        {
+            let rect = [outer.left(), outer.top(), inner.width(), inner.height()]
+                .map(|v| v.round() as i32);
+            if Self::valid(rect) {
+                self.normal = Some(rect);
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
+    pub window: WindowGeometry,
     pub controls: super::gamepad::controls::Profile,
     pub presets: super::gamepad::controls::Presets,
     /// Master volume in percent.
@@ -59,6 +105,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            window: WindowGeometry::default(),
             controls: Default::default(),
             presets: Default::default(),
             volume: 30,
@@ -119,9 +166,12 @@ pub fn game_resolution() -> Option<(u32, u32)> {
 /// Reads the settings from `data`; missing or bad values keep their default.
 pub fn load(data: &Path) -> Settings {
     let path = PATH.get_or_init(|| data.join("settings.ini"));
-    let settings = std::fs::read_to_string(path)
+    let mut settings = std::fs::read_to_string(path)
         .map(|text| parse(&text))
         .unwrap_or_default();
+    if settings.presets.migrate(&data.join("control_presets")) {
+        save(&settings);
+    }
     *GAME_RESOLUTION.lock().unwrap_or_else(|e| e.into_inner()) = settings.game_resolution;
     *START_FONT.lock().unwrap_or_else(|e| e.into_inner()) = Some(settings.font());
     settings
@@ -138,6 +188,8 @@ fn parse(text: &str) -> Settings {
         let number = value.parse::<u32>().ok();
         let flag = value == "1";
         match key.trim() {
+            "window_maximized" => settings.window.maximized = flag,
+            "window_rect" => settings.window.normal = WindowGeometry::parse_rect(value),
             "modern_pad" => settings.controls.enabled = flag,
             "keyboard" => settings.controls.parse_keys(value),
             "control_preset" => settings.presets.parse(value),
@@ -145,6 +197,12 @@ fn parse(text: &str) -> Settings {
                 settings.controls.sensitivity = number.unwrap_or(100).clamp(25, 250)
             }
             "pad_invert" => settings.controls.invert = flag,
+            "pad_run" => {
+                settings.controls.run_mode = super::gamepad::controls::RunMode::parse(value)
+            }
+            "pad_run_threshold" => {
+                settings.controls.run_threshold = number.unwrap_or(75).clamp(35, 95) as u8
+            }
             "pad_buttons" => settings.controls.parse(value),
             "pad_chords" => settings.controls.parse_chords(value),
             "volume" => settings.volume = number.map_or(settings.volume, |v| v.min(100)),
@@ -224,18 +282,50 @@ fn encode(settings: &Settings) -> String {
         text.push_str(&format!("font_face={face}\n"));
     }
     text.push_str(&format!("language={}\n", settings.language));
+    text.push_str(&format!(
+        "window_maximized={}\n",
+        u8::from(settings.window.maximized)
+    ));
+    if let Some([x, y, w, h]) = settings.window.normal {
+        text.push_str(&format!("window_rect={x},{y},{w},{h}\n"));
+    }
     settings.controls.save(&mut text);
     settings.presets.save(&mut text);
     text
 }
 
 #[test]
+fn window_restore_keeps_normal_bounds() {
+    let mut s = parse("window_rect=-1200,23,1000,720\n");
+    assert_eq!(s.window.normal, Some([-1200, 23, 1000, 720]));
+    let rect = Some(eframe::egui::Rect::from_min_size(
+        eframe::egui::Pos2::ZERO,
+        eframe::egui::vec2(1920., 1080.),
+    ));
+    s.window.update(&eframe::egui::ViewportInfo {
+        maximized: Some(true),
+        outer_rect: rect,
+        inner_rect: rect,
+        ..Default::default()
+    });
+    assert_eq!(s.window.normal, Some([-1200, 23, 1000, 720]));
+    assert!(s.window.maximized);
+    assert_eq!(parse(&encode(&s)), s);
+    assert_eq!(
+        parse("window_rect=-32000,-32000,300,200").window.normal,
+        None
+    );
+}
+
+#[test]
 fn controller_settings_round_trip() {
     let s = parse(
-        "modern_pad=1\npad_buttons=9 4 2 3 5 6 11 7 8 1 10 2\npad_sensitivity=175\npad_invert=1\n",
+        "modern_pad=1\npad_buttons=9 4 2 3 5 6 11 7 8 1 10 2\npad_sensitivity=175\npad_invert=1\npad_run=hold\npad_run_threshold=60\n",
     );
     assert_eq!(parse(&encode(&s)), s);
     assert_ne!(s.controls, super::gamepad::controls::Profile::default());
+    assert_eq!(s.controls.run_threshold, 60);
+    assert_eq!(s.controls.run_mode, super::gamepad::controls::RunMode::Hold);
     let invalid = parse("pad_buttons=255 x\npad_sensitivity=0\n");
     assert_eq!(invalid.controls.sensitivity, 25);
     assert_eq!(parse(&encode(&invalid)), invalid);

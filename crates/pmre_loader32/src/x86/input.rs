@@ -38,8 +38,7 @@ struct State {
     keyboard: VecDeque<Event>,
     mouse: VecDeque<Event>,
     sequence: u32,
-    /// Modifier state last seen in the window.
-    modifiers: egui::Modifiers,
+    modifiers: GameModifiers,
 }
 
 const fn empty_state(client: bool) -> State {
@@ -53,7 +52,7 @@ const fn empty_state(client: bool) -> State {
         keyboard: VecDeque::new(),
         mouse: VecDeque::new(),
         sequence: 0,
-        modifiers: egui::Modifiers::NONE,
+        modifiers: GameModifiers::new(),
     }
 }
 
@@ -310,6 +309,87 @@ const DIMOFS_Y: u32 = 4;
 const DIMOFS_Z: u32 = 8;
 const DIMOFS_BUTTON0: u32 = 12;
 
+// Ctrl and Alt are also attack and roll. Wait briefly for the mouse
+// release chord while captured, then swallow both keys until neutral.
+struct GameModifiers {
+    blocked: u8,
+    pending: Option<(u8, Instant)>,
+    last: u8,
+}
+impl GameModifiers {
+    const CTRL: u8 = 1;
+    const ALT: u8 = 2;
+    const SHIFT: u8 = 4;
+    const CHORD: u8 = Self::CTRL | Self::ALT;
+    const GRACE: std::time::Duration = std::time::Duration::from_millis(120);
+    const fn new() -> Self {
+        Self {
+            blocked: 0,
+            pending: None,
+            last: 0,
+        }
+    }
+    fn update(&mut self, held: u8, capture: bool, mouse: bool, now: Instant) -> u8 {
+        if !capture {
+            self.blocked = held;
+            self.pending = None;
+            self.last = 0;
+            return 0;
+        }
+        self.blocked &= held;
+        if held & Self::CHORD == Self::CHORD {
+            self.blocked |= Self::CHORD;
+            self.pending = None;
+        }
+        let mut result = held & !self.blocked;
+        let key = result & Self::CHORD;
+        if let Some((previous, start)) = self.pending {
+            if key != previous {
+                // A short solo tap gets one frame even if released during the grace period.
+                result |= previous;
+                self.pending = None;
+            } else if now.saturating_duration_since(start) < Self::GRACE {
+                result &= !key;
+            } else {
+                self.pending = None;
+            }
+        } else if mouse && key != 0 && self.last & key == 0 {
+            self.pending = Some((key, now));
+            result &= !key;
+        }
+        self.last = result;
+        result
+    }
+}
+
+#[test]
+fn release_chord_consumes_both_edges_and_preserves_single_taps() {
+    let now = Instant::now();
+    let mut m = GameModifiers::new();
+    for key in [1, 2] {
+        assert_eq!(m.update(key, true, true, now), 0);
+        assert_eq!(m.update(3, true, false, now), 0);
+        assert_eq!(m.update(key, true, false, now), 0);
+        assert_eq!(m.update(0, true, false, now), 0);
+        assert_eq!(m.update(key, true, true, now), 0);
+        assert_eq!(m.update(0, true, true, now), key);
+        assert_eq!(m.update(0, true, true, now), 0);
+        assert_eq!(m.update(key, true, true, now), 0);
+        assert_eq!(
+            m.update(
+                key,
+                true,
+                true,
+                now.checked_add(GameModifiers::GRACE).unwrap()
+            ),
+            key
+        );
+        assert_eq!(m.update(key, false, false, now), 0);
+        assert_eq!(m.update(key, true, false, now), 0);
+        assert_eq!(m.update(0, true, false, now), 0);
+    }
+}
+
 /// Takes the window's input events for this frame. `capture` says whether
 /// the game should receive the keyboard (the window is focused), `mouse`
 /// whether it has the mouse (captured by a click).
@@ -320,15 +400,17 @@ pub fn feed(ctx: &egui::Context, capture: bool, mouse: bool, client: bool) {
         lock()
     };
     if !mouse || !capture {
-        if client {
-            state.motion = [0; 3];
-            state.pressed = [false; 8];
-        }
+        state.motion = [0; 3];
+        state.pressed = [false; 8];
         for index in 0..8 {
             state.mouse_button(index, false);
         }
     }
     ctx.input(|i| {
+        let held = u8::from(i.modifiers.ctrl)
+            | (u8::from(i.modifiers.alt) << 1)
+            | (u8::from(i.modifiers.shift) << 2);
+        let mods = state.modifiers.update(held, capture, mouse, Instant::now());
         if !capture {
             // Release everything so no key stays stuck while unfocused.
             for dik in 0..=255u8 {
@@ -337,13 +419,12 @@ pub fn feed(ctx: &egui::Context, capture: bool, mouse: bool, client: bool) {
             return;
         }
         for (held, dik) in [
-            (i.modifiers.shift, DIK_LSHIFT),
-            (i.modifiers.ctrl, DIK_LCONTROL),
-            (i.modifiers.alt, DIK_LMENU),
+            (mods & GameModifiers::SHIFT != 0, DIK_LSHIFT),
+            (mods & GameModifiers::CTRL != 0, DIK_LCONTROL),
+            (mods & GameModifiers::ALT != 0, DIK_LMENU),
         ] {
             state.key(dik, held);
         }
-        state.modifiers = i.modifiers;
         // Some remote desktops and pointing devices only send cursor
         // positions. Prefer raw motion and never add the two sources.
         if mouse {

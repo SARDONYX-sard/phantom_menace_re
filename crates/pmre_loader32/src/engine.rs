@@ -7,7 +7,6 @@ pub enum Op {
     Shutdown,
     Done,
     Begin,
-    Intro,
     Menu,
     Custom,
     LoadCustom,
@@ -127,10 +126,8 @@ mod game {
     // Campaign transitions at 0x43ebaa. A loaded save enters the frame
     // loop directly. A retry skips the movie once.
     fn campaign(call: &mut Call<'_>) -> io::Result<()> {
+        // Go straight to the menu. Keep the movie setting for campaign scenes.
         let movies = call(Begin, 0)? == 1;
-        if movies {
-            call(Intro, 0)?;
-        }
         let mut play_movie = true;
         loop {
             let mut mode = call(Menu, 0)?;
@@ -278,6 +275,7 @@ mod game {
             })
         })
         .unwrap();
+        assert!(calls.starts_with(&[Initialize, Interactive, Begin, Menu]));
         assert!(calls.contains(&Retry));
         assert_eq!(calls.iter().filter(|&&op| op == Movie).count(), 1);
         assert_eq!(calls.iter().filter(|&&op| op == LoadLevel).count(), 2);

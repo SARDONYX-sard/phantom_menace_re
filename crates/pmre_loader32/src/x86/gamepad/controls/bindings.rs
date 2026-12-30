@@ -5,10 +5,7 @@ use crate::x86::{
     gamepad::{Pad, snapshot},
     i18n::trf,
 };
-use std::{
-    cell::RefCell,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 pub(super) fn mask(p: Pad) -> u16 {
     let direction = match p.pov {
@@ -83,14 +80,14 @@ impl Profile {
 // must not activate their individual bindings.
 const WINDOW: Duration = Duration::from_millis(75);
 #[derive(Default)]
-struct Resolver {
+pub(super) struct Resolver {
     started: [Option<Instant>; 16],
     consumed: u16,
     fired: u16,
     active: u32,
 }
 impl Resolver {
-    fn update(&mut self, p: &Profile, held: u16, now: Instant) -> u32 {
+    pub(super) fn update(&mut self, p: &Profile, held: u16, now: Instant) -> u32 {
         self.consumed &= held;
         let mut active = 0;
         let mut used = 0u16;
@@ -141,14 +138,6 @@ impl Resolver {
         }
         active
     }
-}
-
-thread_local! {static INPUT:RefCell<Resolver>=RefCell::default();}
-pub(super) fn reset() {
-    INPUT.set(Resolver::default());
-}
-pub(super) fn resolve(profile: &Profile, held: u16) -> u32 {
-    INPUT.with_borrow_mut(|r| r.update(profile, held, Instant::now()))
 }
 
 #[derive(Clone, Copy)]

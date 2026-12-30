@@ -11,7 +11,7 @@
 //! 43.2 key 2D             # jump while turning
 //! 44   keyup LEFT
 //! 45   shot frames/a.png  # the latest game frame as PNG
-//! 46   gui  frames/w.png  # the whole window as PNG
+//! 46   gui  frames/w.png  # settings window if open, otherwise the main window
 //! 47   settings           # open the settings window
 //! 47.5 cheat give me life # submit a status-bar cheat in play
 //! 48   mouse 40 -20       # relative mouse motion

@@ -29,14 +29,27 @@ pub fn install(exe: &Module) -> Result<(), String> {
         return Err("engine: unexpected image layout".into());
     }
     BASE.set(exe.base).map_err(|_| "game already linked")?;
+    expand_render_buffers()?;
     // Existing cdecl player callbacks, owned by the verified game.
     for (slot, original, replacement) in [
         (0x4b7210, 0x448d3f, cheats::check_life as *const () as u32),
         (0x4b722c, 0x44a40e, cheats::steer as *const () as u32),
+        (0x4b7234, 0x44c1dd, cheats::ground_walls as *const () as u32),
+        (
+            0x4b7300,
+            0x44e87f,
+            controller::move_object as *const () as u32,
+        ),
         (0x4b7344, 0x44c40d, cheats::air_walls as *const () as u32),
         (0x4b7374, 0x44c40d, cheats::air_walls as *const () as u32),
         (0x4b73a4, 0x44c40d, cheats::air_walls as *const () as u32),
         (0x4b7390, 0x44efd2, cheats::fall as *const () as u32),
+        (0x4b73a0, 0x44c5fe, controller::try_grab as *const () as u32),
+        (
+            0x4b73c0,
+            0x44f8e8,
+            controller::vine_update as *const () as u32,
+        ),
     ] {
         if get(slot) != va(original) {
             return Err(format!("unexpected player callback at {slot:#x}"));
@@ -62,11 +75,46 @@ pub fn install(exe: &Module) -> Result<(), String> {
             ),
             (0x498ff2, 0x43e660u32, driver as *const () as u32),
             (0x447c60, 0x4184bc, controller::follow as *const () as u32),
+            (
+                0x44adf3,
+                0x44e800,
+                controller::grab_object as *const () as u32,
+            ),
             (0x465776, 0x4654da, controller::bindings as *const () as u32),
+            (
+                0x44f8f0,
+                0x464efe,
+                controller::vine_axis as *const () as u32,
+            ),
+            (
+                0x44aced,
+                0x464efe,
+                controller::roll_axis as *const () as u32,
+            ),
             (0x44907c, 0x4184bc, controller::follow as *const () as u32),
             (0x44cb02, 0x4184bc, controller::follow as *const () as u32),
             (0x44cb80, 0x4184bc, controller::follow as *const () as u32),
             (0x418b9f, 0x4944eb, controller::pitch as *const () as u32),
+            (
+                0x44c751,
+                0x44f8b4,
+                controller::grab_rope as *const () as u32,
+            ),
+            (
+                0x44fbf2,
+                0x46524e,
+                controller::rope_action as *const () as u32,
+            ),
+            (
+                0x44fc5b,
+                0x46524e,
+                controller::rope_action as *const () as u32,
+            ),
+            (
+                0x418684,
+                0x419057,
+                controller::interpolate as *const () as u32,
+            ),
             (0x42fe0b, 0x45e8d2, cheats::dialog as *const () as u32),
             (
                 0x443034,
@@ -151,6 +199,108 @@ macro_rules! invoke {
         f($($arg),*)
     }};
     (@word $arg:expr) => { u32 };
+}
+
+// The verified Japanese renderer uses fixed pools with independent limits.
+fn expand_render_buffers() -> Result<(), String> {
+    let patch = |at, old, new| {
+        let operand = va(at) as *mut u32;
+        // SAFETY: immediate operands in the verified writable image,
+        // before any native thread is started.
+        unsafe {
+            if operand.read_unaligned() != old {
+                return Err(format!("unexpected renderer operand at {at:#x}"));
+            }
+            operand.write_unaligned(new);
+        }
+        Ok(())
+    };
+    // The live model list (8a299c) feeds an unchecked pointer array in
+    // the draw pass. Move that array below the original locals, keeping
+    // the stack frame within one page. Update insert, sort and read.
+    const MODELS: u32 = 512;
+    const FRAME: u32 = 0x4d8 + 4 * MODELS;
+    const _: () = assert!(FRAME < 4096);
+    patch(0x410891, 255, MODELS)?;
+    patch(0x41101d, 0x4d8, FRAME)?;
+    for at in [0x4110c8, 0x4110ed, 0x41113a] {
+        patch(at, 0x408u32.wrapping_neg(), FRAME.wrapping_neg())?;
+    }
+
+    // The deferred renderer allocates 184-byte draw records and groups
+    // their linked lists by material. One model can emit several records.
+    // The group limit is a sign-extended imm8. Keep it positive.
+    const DRAWS: u32 = 16384;
+    const GROUPS: u8 = 127;
+    const POINTS: u32 = 32768;
+    static mut QUEUE: [[u32; 46]; DRAWS as usize] = [[0; 46]; DRAWS as usize];
+    static mut HEADS: [[u32; 3]; GROUPS as usize] = [[0; 3]; GROUPS as usize];
+    static mut POSITIONS: [[u32; 4]; POINTS as usize] = [[0; 4]; POINTS as usize];
+    static mut COLORS: [u32; POINTS as usize] = [0; POINTS as usize];
+    patch(0x402040, va(0x4dfdb0), (&raw mut QUEUE) as u32)?;
+    patch(0x40202a, 4096, DRAWS)?;
+    for at in [0x401f56, 0x401f8c, 0x4021b1] {
+        patch(at, va(0x597db8), (&raw mut HEADS) as u32)?;
+    }
+    // SAFETY: the immediate follows the relocated count in cmp [5980b8],64.
+    unsafe {
+        let limit = va(0x401fa8) as *mut u8;
+        if limit.read() != 64 {
+            return Err("unexpected material group limit".into());
+        }
+        limit.write(GROUPS);
+    }
+    let positions = (&raw mut POSITIONS) as u32;
+    for at in [0x40214f, 0x402437] {
+        patch(at, va(0x4bfd80), positions)?;
+    }
+    for at in [0x40208d, 0x4020ad, 0x4020c6] {
+        patch(at, va(0x4bfd88), positions.wrapping_add(8))?;
+    }
+    for at in [0x40210f, 0x40244a] {
+        patch(at, va(0x5980c0), (&raw mut COLORS) as u32)?;
+    }
+    patch(0x40213c, 8192, POINTS)?;
+
+    // World and model clipping share a separate array of transformed
+    // vertices. The renderer caches their indices in 16-bit fields.
+    static mut TRANSFORMED: [[u32; 16]; POINTS as usize] = [[0; 16]; POINTS as usize];
+    let vertices = (&raw mut TRANSFORMED) as u32;
+    for at in [
+        0x419e3a, 0x41a110, 0x41a1a8, 0x41a225, 0x41b505, 0x41b72a, 0x41b804, 0x41bf35, 0x41c12e,
+        0x41c1c6,
+    ] {
+        patch(at, va(0x5c20b0), vertices)?;
+    }
+    patch(0x41a302, va(0x5c20b1), vertices.wrapping_add(1))?;
+    for at in [0x41ba97, 0x41c4a5] {
+        patch(at, va(0x5c20b2), vertices.wrapping_add(2))?;
+    }
+    for at in [0x41a0f1, 0x41b6ee, 0x41c0f7] {
+        patch(at, 16384, POINTS)?;
+    }
+    // The stock 8192 x 12-byte face array ends at the material heads.
+    // Some sectors append a whole batch after a single capacity check.
+    // Keep extra space for that last batch, outside the image.
+    const LIMIT: u32 = 32768;
+    static mut FACES: [[u32; 3]; 65536] = [[0; 3]; 65536];
+    let base = (&raw mut FACES) as u32;
+    for at in [
+        0x405773, 0x405891, 0x405a3b, 0x405ccc, 0x405ef3, 0x4061bb, 0x406481, 0x4067de, 0x406968,
+        0x4079a1,
+    ] {
+        patch(at, va(0x8a7040), base)?;
+    }
+    for at in [0x405a41, 0x405eed, 0x4061b5, 0x40647b, 0x4067d8] {
+        patch(at, va(0x8a7044), base.wrapping_add(4))?;
+    }
+    // Preserve the separate flush threshold in the model renderer.
+    for at in [
+        0x404b41, 0x404ca2, 0x404e29, 0x405738, 0x405856, 0x405a58, 0x4064b9,
+    ] {
+        patch(at, 8192, LIMIT)?;
+    }
+    Ok(())
 }
 
 pub mod cheats;
@@ -261,10 +411,6 @@ fn perform(op: Op, arg: u32) -> u32 {
             invoke!(0x49919e, va(0x43f712));
             set(PAUSED, 0);
             return get(0x6cf6d4);
-        }
-        Intro => {
-            movie(va(0x4b0990), 1);
-            movie(va(0x4b0980), 1);
         }
         Menu => {
             set(0x883b00, 0);

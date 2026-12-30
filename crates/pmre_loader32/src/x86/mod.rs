@@ -260,9 +260,17 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     }
 
     let mut viewport = eframe::egui::ViewportBuilder::default().with_inner_size([1024.0, 800.0]);
-    if let Some([x, y, w, h]) = args.window {
+    let restore = !hidden && !scripted;
+    if let Some([x, y, w, h]) = args.window.or_else(|| {
+        settings
+            .window
+            .normal
+            .filter(|_| restore)
+            .map(|r| r.map(|v| v as f32))
+    }) {
         viewport = viewport.with_position([x, y]).with_inner_size([w, h]);
     }
+    viewport = viewport.with_maximized(restore && settings.window.maximized);
     if hidden {
         // Off screen, out of the taskbar and never activated, but still
         // drawing, so scripted runs can take window screenshots without
