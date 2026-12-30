@@ -590,7 +590,11 @@ impl PadInput {
                 }
             }
             if tilt > 0. {
-                keys[usize::from(profile.keys[2])] = 128;
+                let backward = y > 0.
+                    && y > x.abs() * 0.5
+                    && crate::x86::bridge::controller::LOCKED
+                        .load(std::sync::atomic::Ordering::Relaxed);
+                keys[usize::from(profile.keys[if backward { 3 } else { 2 }])] = 128;
             }
             return;
         }

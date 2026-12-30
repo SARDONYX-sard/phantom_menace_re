@@ -65,6 +65,11 @@ pub fn install(exe: &Module) -> Result<(), String> {
         for (address, original, target) in [
             (0x4048f3, 0x40e42a, draw_distance as *const () as u32),
             (0x404f29, 0x40e42a, draw_distance as *const () as u32),
+            (
+                0x430d91,
+                0x4183fa,
+                controller::dialogue_camera as *const () as u32,
+            ),
             (0x4318f0, 0x46b255u32, subtitles::shadow as *const () as u32),
             (0x431983, 0x46b255, border),
             (0x4319b4, 0x46b255, border),

@@ -326,7 +326,7 @@ impl LoaderApp {
                                         tr(Msg::StatusPaused)
                                     }
                                     GameState::Running
-                                        if super::bridge::controller::LOCKED.load(Relaxed) =>
+                                        if super::bridge::controller::LOCK_MODE.load(Relaxed) =>
                                     {
                                         tr(Msg::ControlsLock)
                                     }

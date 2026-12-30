@@ -3,6 +3,8 @@ use super::super::gamepad::controls;
 use super::{get, set, va};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+// The toggle survives a lost target. LOCKED means an actor is currently tracked.
+pub static LOCK_MODE: AtomicBool = AtomicBool::new(false);
 pub static LOCKED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy, Default)]
@@ -19,18 +21,15 @@ thread_local! {static VIEW:Cell<View>=Cell::default();}
 // menus and dialogue), independently of the follow camera's zone presets.
 thread_local! {static PITCH: Cell<f32> = const { Cell::new(332.) };}
 
-const fn limit_pitch(angle: f32, level: u32) -> f32 {
-    // Native pitch wraps at 360. The swamp has visibly truncated treetops.
-    let ceiling = if level == 1 { 340. } else { 359.5 };
-    angle.clamp(275., ceiling)
+// Keep the follow camera on a continuous arc across the horizon. The
+// engine normalizes 360..420 to 0..60 when it builds the view matrix.
+const MAX_UP: f32 = 60.;
+const fn continuous_pitch(angle: f32) -> f32 {
+    if angle < 180. { angle + 360. } else { angle }
 }
 
-fn player_pitch() -> f32 {
-    limit_pitch(PITCH.get(), get(super::LEVEL))
-}
-
-const fn aim_pitch(previous: f32, stick: f32, dt: f32, level: u32) -> f32 {
-    limit_pitch(previous - stick * 75. * dt, level)
+const fn aim_pitch(previous: f32, stick: f32, dt: f32) -> f32 {
+    (continuous_pitch(previous) - stick * 75. * dt).clamp(275., 360. + MAX_UP)
 }
 
 // A held takeoff or interact button is not a second request to jump off
@@ -147,6 +146,10 @@ pub(super) extern "C" fn bindings() -> u32 {
 }
 
 pub(super) fn refresh() {
+    if !controls::enabled() {
+        LOCK_MODE.store(false, Relaxed);
+        LOCKED.store(false, Relaxed);
+    }
     if get(0x6d841c) != 0 {
         return;
     }
@@ -166,7 +169,7 @@ pub(super) fn refresh() {
 
 // Use the ranged attack search to acquire. Keep only an identity and
 // look it up in the live combat list before reading its position again.
-fn target(yaw: f32, identity: u32) -> Option<(u32, f32, [f32; 3])> {
+fn target(yaw: f32, identity: u32, cone: f32) -> Option<(u32, f32, [f32; 3])> {
     let player = get(0x6d1d0c);
     let list = get(0x8a299c);
     if player == 0 || list == 0 {
@@ -178,7 +181,7 @@ fn target(yaw: f32, identity: u32) -> Option<(u32, f32, [f32; 3])> {
             player,
             2,
             yaw.to_bits(),
-            90f32.to_bits(),
+            cone.to_bits(),
             15f32.to_bits(),
             1
         )
@@ -350,6 +353,14 @@ fn facing([x, y]: [f32; 2], yaw: f32) -> f32 {
     (yaw - x.atan2(-y).to_degrees()).rem_euclid(360.)
 }
 
+fn movement_heading([x, y]: [f32; 2], yaw: f32, backward: bool) -> f32 {
+    if backward {
+        facing([-x, -y], yaw)
+    } else {
+        facing([x, y], yaw)
+    }
+}
+
 fn swim_heading(current: f32, target: f32, dt: f32) -> f32 {
     let delta = (target - current + 180.).rem_euclid(360.) - 180.;
     let step = 540. * dt;
@@ -364,37 +375,52 @@ fn orbit(view: &mut View, yaw: f32, [rx, ry]: [f32; 2], dt: f32) -> f32 {
     };
     view.yaw = Some(yaw);
     if ry != 0. {
-        PITCH.set(aim_pitch(player_pitch(), ry, dt, get(super::LEVEL)));
+        PITCH.set(aim_pitch(PITCH.get(), ry, dt));
     }
     yaw
+}
+
+fn acquire(yaw: f32, previous: u32, just_enabled: bool) -> Option<(u32, f32, [f32; 3])> {
+    // Prefer an actor in front on the first press. After a kill the native
+    // search with a zero cone searches the entire 15-unit radius.
+    if (previous != 0 || just_enabled)
+        && let Some(hit) = target(yaw, previous, 90.)
+    {
+        return Some(hit);
+    }
+    target(yaw, 0, 0.)
+}
+
+const fn toggle_lock(enabled: bool, held: bool, pressed: bool) -> bool {
+    enabled ^ (pressed && !held)
 }
 
 pub(super) fn steer() -> bool {
     if !active() || mounted() {
         LOCKED.store(false, Relaxed);
-        VIEW.set(View::default());
+        if !in_dialogue() {
+            VIEW.set(View::default());
+        }
         return false;
     }
     let pad = controls::sample();
     let mut view = VIEW.get();
     let dt = real(0x6d1d74).clamp(0., 0.1);
     let [rx, ry] = pad.right;
-    if pad.lock && !view.held {
-        view.locked = !view.locked;
-        view.target = 0;
-    }
+    let mode = toggle_lock(LOCK_MODE.load(Relaxed), view.held, pad.lock);
+    LOCK_MODE.store(mode, Relaxed);
+    let just_enabled = mode && pad.lock && !view.held;
     view.held = pad.lock;
     let mut yaw = view.yaw.unwrap_or_else(|| real(0x6d1fa0));
-    if view.locked {
-        if let Some((identity, angle, point)) = target(yaw, view.target) {
-            view.point = point;
-            view.target = identity;
-            yaw = angle;
-            view.yaw = Some(angle);
-        } else {
-            view.locked = false;
-        }
+    if mode && let Some((identity, angle, point)) = acquire(yaw, view.target, just_enabled) {
+        view.point = point;
+        view.target = identity;
+        yaw = angle;
+        view.yaw = Some(angle);
+    } else {
+        view.target = 0;
     }
+    view.locked = view.target != 0;
     if rx != 0. || ry != 0. {
         yaw = orbit(&mut view, yaw, pad.right, dt);
     }
@@ -414,8 +440,15 @@ pub(super) fn steer() -> bool {
     if !matches!(state, 0 | 0x18 | 0xd8 | 0x108 | 0x138) {
         return false;
     }
+    let tracking = view.locked && state != 0x18;
     if moving || view.locked {
-        let mut heading = if moving { facing(pad.left, yaw) } else { yaw };
+        // The signed native speed already reverses travel for backward
+        // input. Turn only the movement vector for diagonal strafing.
+        let mut heading = if moving {
+            movement_heading(pad.left, yaw, tracking && get(0x6d1e54) & 2 != 0)
+        } else {
+            yaw
+        };
         if state == 0x18 {
             heading = swim_heading(real(0x6d1fa0), heading, dt);
         }
@@ -430,6 +463,11 @@ pub(super) fn steer() -> bool {
     let [x, y] = pad.left;
     set(0x6d1da4, (real(0x6d1da4) * x.hypot(y).min(1.)).to_bits());
     invoke!(0x44a40e);
+    if tracking {
+        // The native integrator has computed displacement and collision
+        // destination. Face the opponent again for attacks and animation.
+        set(0x6d1fa0, yaw.to_bits());
+    }
     true
 }
 
@@ -471,9 +509,9 @@ impl Look {
             return None;
         }
         self.yaw = (self.yaw - x * 145. * dt) % 360.;
-        self.pitch = (self.pitch - y * 75. * dt).clamp(-90., 90.);
+        self.pitch = (self.pitch - y * 75. * dt).clamp(-180., 180.);
         let angle = (pitch + 180.).rem_euclid(360.) - 180.;
-        let tilt = (angle + self.pitch).clamp(-85., -0.5);
+        let tilt = (angle + self.pitch).clamp(-85., MAX_UP);
         self.pitch = tilt - angle;
         Some([tilt.rem_euclid(360.), (yaw + self.yaw).rem_euclid(360.)])
     }
@@ -481,9 +519,29 @@ impl Look {
 
 thread_local! {
     static LOOK: Cell<Look> = Cell::default();
+    static LAST_FOLLOW: Cell<Option<[f32; 2]>> = const { Cell::new(None) };
+}
+
+// The dialogue handler requests priority 1 for choices. Explicit scripted
+// shots (including level openings) own the camera at priority 5 instead.
+const fn conversation(mode: u32, priority: u32) -> bool {
+    mode == 4 && priority <= 1
+}
+
+fn in_dialogue() -> bool {
+    conversation(get(0x6d841c), get(0x6c744c)) && LAST_FOLLOW.get().is_some() && controls::enabled()
+}
+
+pub(super) extern "C" fn dialogue_camera(preset: u32) {
+    // Only intercept the speaker's preset, not the script or gun callbacks.
+    if get(0x6c744c) > 1 || LAST_FOLLOW.get().is_none() || !controls::enabled() {
+        invoke!(0x4183fa, preset);
+    }
 }
 
 pub(super) fn reset_camera() {
+    LOCK_MODE.store(false, Relaxed);
+    LAST_FOLLOW.set(None);
     VIEW.set(View::default());
     LOCKED.store(false, Relaxed);
     LOOK.set(Look::default());
@@ -498,15 +556,37 @@ const fn use_extra_look(gun: bool, input_mode: u32) -> bool {
 
 fn extra_look() -> Option<[f32; 2]> {
     let gun = mounted();
+    let mode = get(0x6d841c);
+    if !controls::enabled() || gun {
+        LAST_FOLLOW.set(None);
+    } else if active() {
+        LAST_FOLLOW.set(camera_angles());
+    }
     if get(super::MENU) != 0
         || get(super::PAUSED) != 0
         || get(0x6cf6a0) != 0
         || get(super::STATE) != 2
-        || !use_extra_look(gun, get(0x6d841c))
+        || !use_extra_look(gun, mode)
         || !controls::enabled()
     {
         LOOK.set(Look::default());
         return None;
+    }
+    if in_dialogue() {
+        let [pitch, yaw] = LAST_FOLLOW.get()?;
+        let mut view = View::default();
+        let [x, y] = controls::sample().right;
+        let dt = real(super::DT).clamp(0., 0.1);
+        let pitch = aim_pitch(pitch, y, dt);
+        let yaw = (yaw - x * 145. * dt).rem_euclid(360.);
+        // Feed the same heading back into follow when input is released.
+        view.yaw = Some(yaw);
+        VIEW.set(view);
+        PITCH.set(pitch);
+        LOCKED.store(false, Relaxed);
+        LOOK.set(Look::default());
+        LAST_FOLLOW.set(Some([pitch, yaw]));
+        return Some([pitch, yaw]);
     }
     let mut look = LOOK.get();
     let angles = look.update(
@@ -536,7 +616,11 @@ pub(super) fn draw_world() {
     let mut orbit_cam = original;
     // Scripted close-ups often place the original camera outside a
     // window. Keep the orbit close to its subject in confined rooms.
-    let radius = if mounted() { FOLLOW_RADIUS } else { 1.05 };
+    let radius = if mounted() || in_dialogue() {
+        FOLLOW_RADIUS
+    } else {
+        1.05
+    };
     // Use the same actor pivot as the follow callback at 0x449070.
     if original[0] > 1 && get(0x4b7208) == va(0x6d1d00) {
         orbit_cam[5..8].copy_from_slice(&[get(0x6d1e18), get(0x6d1e1c), get(0x6d1e20)]);
@@ -559,7 +643,7 @@ pub(super) fn draw_world() {
 
 // Only the player's follow camera passes through this call.
 pub(super) extern "C" fn follow(context: u32, position: u32, heading: u32, turn: u32) -> u32 {
-    if !active() {
+    if !active() && !in_dialogue() {
         VIEW.set(View::default());
     }
     let angle = VIEW.get().yaw.map_or(heading, f32::to_bits);
@@ -579,11 +663,11 @@ fn camera_angles() -> Option<[f32; 2]> {
 }
 
 pub(super) extern "C" fn interpolate(weight: f32, previous: f32, target: f32) -> f32 {
-    let (weight, target) = if active() {
+    let (weight, previous, target) = if active() || in_dialogue() {
         let weight = (-14. * real(0x6d1d74).clamp(0., 0.1)).exp();
-        (weight, player_pitch())
+        (weight, continuous_pitch(previous), PITCH.get())
     } else {
-        (weight, target)
+        (weight, previous, target)
     };
     // SAFETY: the verified camera interpolation call uses three cdecl floats.
     let blend: extern "C" fn(f32, f32, f32) -> f32 =
@@ -599,18 +683,21 @@ fn follow_offset(pitch: f32) -> [f32; 2] {
 }
 
 fn camera_offset(pitch: f32, radius: f32) -> [f32; 2] {
-    let (s, c) = (pitch + 6.).to_radians().sin_cos();
+    // Stop lowering the eye before it reaches the floor. The lens can
+    // continue to tilt upward without changing the orbit radius.
+    let arm = continuous_pitch(pitch).min(366.);
+    let (s, c) = (arm + 6.).to_radians().sin_cos();
     [-radius * c, 1. - radius * s]
 }
 
 pub(super) extern "C" fn pitch(angle: f32) -> f32 {
-    if active()
+    if (active() || in_dialogue())
         && let Some([current, _]) = camera_angles()
     {
         // Zone transitions can snap directly to this field, bypassing
         // interpolation. Both paths must use the same absolute pitch.
-        let desired = player_pitch();
-        let [y, z] = follow_offset(current.clamp(275., 360.));
+        let desired = PITCH.get();
+        let [y, z] = follow_offset(continuous_pitch(current).clamp(275., 360. + MAX_UP));
         set(0x8a28d4, y.to_bits());
         set(0x8a28d8, z.to_bits());
         set(0x8a28e0, desired.to_bits());
@@ -623,7 +710,7 @@ pub(super) extern "C" fn pitch(angle: f32) -> f32 {
 
 /// Match known outdoor clears only during player-controlled views.
 pub fn outdoor_sky(color: u32) -> Option<[f32; 4]> {
-    if ((VIEW.get().yaw.is_none() || !active()) && !LOOK.get().engaged)
+    if ((VIEW.get().yaw.is_none() || !(active() || in_dialogue())) && !LOOK.get().engaged)
         || !matches!(
             (get(super::LEVEL), color),
             (1, 0xffba792c)
@@ -644,12 +731,12 @@ pub fn outdoor_sky(color: u32) -> Option<[f32; 4]> {
 
 // Vertical aim only changes with vertical input.
 const _: () = {
-    let aim = aim_pitch(332., -1., 0.1, 8);
-    assert!(aim == 339.5);
-    assert!(aim_pitch(aim, 0., 0.1, 8) == aim);
-    assert!(aim_pitch(aim, 0., 0.1, 4) == aim);
-    assert!(aim_pitch(359., -1., 0.1, 8) == 359.5);
-    assert!(aim_pitch(276., 1., 0.1, 8) == 275.);
+    assert!(aim_pitch(332., -1., 0.1) == 339.5);
+    assert!(aim_pitch(359., -1., 0.1) == 366.5);
+    assert!(aim_pitch(6.5, 1., 0.1) == 359.);
+    assert!(aim_pitch(0., 0., 0.1) == 360.);
+    assert!(aim_pitch(59., -1., 0.1) == 420.);
+    assert!(aim_pitch(276., 1., 0.1) == 275.);
 };
 
 // Object input keeps the grip and keyboard direction.
@@ -689,6 +776,13 @@ const _: () = {
 };
 
 const _: () = {
+    assert!(toggle_lock(false, false, true));
+    assert!(toggle_lock(true, true, true));
+    assert!(toggle_lock(true, true, false));
+    assert!(!toggle_lock(true, false, true));
+    assert!(conversation(4, 1));
+    assert!(!conversation(4, 5));
+    assert!(!conversation(0, 0));
     assert!(!use_extra_look(false, 0));
     assert!(!use_extra_look(false, u32::MAX));
     assert!(use_extra_look(false, 4));
@@ -698,6 +792,16 @@ const _: () = {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scripted_and_mounted_views_can_tilt_through_level_and_back() {
+        for gun in [false, true] {
+            let mut look = Look::default();
+            let base = [358., 10.];
+            assert_eq!(look.update(gun, [0., -1.], 0.1, base), Some([5.5, 10.]));
+            assert_eq!(look.update(gun, [0., 1.], 0.1, base), Some(base));
+        }
+    }
 
     #[test]
     fn reversing_the_stick_keeps_the_same_camera_at_zero_offset() {
@@ -741,6 +845,13 @@ mod tests {
     }
 
     #[test]
+    fn backpedal_keeps_target_heading_and_reverses_diagonal_travel() {
+        assert_eq!(movement_heading([0., 1.], 30., true), 30.);
+        assert_eq!(movement_heading([1., 1.], 0., true), 45.);
+        assert_eq!(movement_heading([0., 1.], 30., false), 210.);
+    }
+
+    #[test]
     fn swim_turn_takes_short_path_across_zero() {
         assert_eq!(swim_heading(355., 4., 1. / 30.), 4.);
         assert_eq!(swim_heading(5., 320., 1. / 30.), 347.);
@@ -758,7 +869,7 @@ mod tests {
 
     #[test]
     fn modern_follow_distance_is_constant() {
-        for pitch in 275..=360 {
+        for pitch in 275..=420 {
             let [y, z] = follow_offset(pitch as f32);
             assert!((y.hypot(z - 1.) - FOLLOW_RADIUS).abs() < 1e-5);
             assert!(y < 0. && z > 0.);
