@@ -475,6 +475,7 @@ pub struct Sample {
     pub left: [f32; 2],
     pub right: [f32; 2],
     pub lock: bool,
+    pub raw_right: [f32; 2],
 }
 fn travel([x, y]: [f32; 2]) -> f32 {
     if x == 0. && y == 0. {
@@ -502,6 +503,7 @@ pub fn sample() -> Sample {
             },
         ],
         lock: input::key_down(profile.keys[19]),
+        raw_right: [rx, ry],
     }
 }
 use tweaks::PadMode;

@@ -14,6 +14,7 @@ struct View {
     target: u32,
     point: [f32; 3],
     held: bool,
+    flick: i8,
 }
 thread_local! {static VIEW:Cell<View>=Cell::default();}
 
@@ -167,16 +168,57 @@ pub(super) fn refresh() {
     }
 }
 
+// Use the dead-zoned stick before camera sensitivity. A direct reversal
+// also counts as a new flick even when no frame sampled the center.
+const fn switch_direction(held: &mut i8, [x, y]: [f32; 2]) -> i8 {
+    if x.abs() < 0.25 {
+        *held = 0;
+    }
+    if x.abs() >= 0.6 && x.abs() > y.abs() {
+        let side = if x > 0. { 1 } else { -1 };
+        if *held != side {
+            *held = side;
+            return side;
+        }
+    }
+    0
+}
+
+// Rightward turns decrease yaw. Favor the next bearing on that side,
+// breaking ties by distance, and never snap behind the player.
+fn switch_rank(yaw: f32, angle: f32, side: i8, distance: f32) -> Option<(f32, f32)> {
+    let turn = ((yaw - angle) * side as f32).rem_euclid(360.);
+    (turn > 0. && turn <= 90.).then_some((turn, distance))
+}
+
 // Use the ranged attack search to acquire. Keep only an identity and
 // look it up in the live combat list before reading its position again.
-fn target(yaw: f32, identity: u32, cone: f32) -> Option<(u32, f32, [f32; 3])> {
+fn target(yaw: f32, identity: u32, cone: f32, side: i8) -> Option<(u32, f32, [f32; 3])> {
     let player = get(0x6d1d0c);
     let list = get(0x8a299c);
     if player == 0 || list == 0 {
         return None;
     }
-    let enemy = if identity == 0 {
-        invoke!(
+    // SAFETY: only read the player or a current live combat object
+    // during this game-thread search. Never dereference a cached identity.
+    let position = |object: u32| unsafe {
+        (object as *const f32)
+            .add(6)
+            .cast::<[f32; 3]>()
+            .read_unaligned()
+    };
+    let [px, py, _] = position(player);
+    let locate = |enemy| {
+        let [x, y, z] = position(enemy);
+        let (dx, dy) = (x - px, y - py);
+        let distance = dx.hypot(dy);
+        (0.001..=15.).contains(&distance).then(|| {
+            let angle = (-dx).atan2(dy).to_degrees().rem_euclid(360.);
+            ((enemy, angle, [x, y, z + 0.6]), distance)
+        })
+    };
+    if identity == 0 {
+        let enemy = invoke!(
             0x413932,
             player,
             2,
@@ -184,49 +226,45 @@ fn target(yaw: f32, identity: u32, cone: f32) -> Option<(u32, f32, [f32; 3])> {
             cone.to_bits(),
             15f32.to_bits(),
             1
-        )
-    } else {
-        invoke!(0x46e96c, list);
-        let mut found = 0;
-        loop {
-            let object = invoke!(0x46e98f, list);
-            if object == 0 {
-                break;
-            }
-            if object == identity {
-                // SAFETY: the current live record's active, class and
-                // model fields are the ones tested by the native search.
-                let record = object as *const u32;
-                if unsafe {
-                    record.read() & 1 != 0 && record.add(1).read() == 2 && record.add(5).read() != 0
-                } {
-                    found = object;
-                }
-            }
+        );
+        if enemy == 0 {
+            return None;
         }
-        found
-    };
-    if enemy == 0 {
-        return None;
+        return locate(enemy).map(|(hit, _)| hit);
     }
-    // SAFETY: the player and the returned live combat object are both
-    // owned by the current level and no update runs during these reads.
-    let position = |object: u32| unsafe {
-        (object as *const f32)
-            .add(6)
-            .cast::<[f32; 3]>()
-            .read_unaligned()
-    };
-    let [x, y, z] = position(enemy);
-    let [px, py, _] = position(player);
-    let (dx, dy) = (x - px, y - py);
-    (0.001..=15.).contains(&dx.hypot(dy)).then(|| {
-        (
-            enemy,
-            (-dx).atan2(dy).to_degrees().rem_euclid(360.),
-            [x, y, z + 0.6],
-        )
-    })
+
+    let mut current = None;
+    let mut next = None;
+    let mut best = (f32::INFINITY, f32::INFINITY);
+    invoke!(0x46e96c, list);
+    loop {
+        let object = invoke!(0x46e98f, list);
+        if object == 0 {
+            break;
+        }
+        if object != identity && side == 0 {
+            continue;
+        }
+        // SAFETY: match the native search's active, class and model checks.
+        let record = object as *const u32;
+        if unsafe {
+            record.read() & 1 == 0 || record.add(1).read() != 2 || record.add(5).read() == 0
+        } {
+            continue;
+        }
+        let Some((hit, distance)) = locate(object) else {
+            continue;
+        };
+        if object == identity {
+            current = Some(hit);
+        } else if let Some(rank) = switch_rank(yaw, hit.1, side, distance)
+            && rank < best
+        {
+            best = rank;
+            next = Some(hit);
+        }
+    }
+    next.or(current)
 }
 
 // Free movement turns toward the stick and synthesizes forward. A held
@@ -380,15 +418,15 @@ fn orbit(view: &mut View, yaw: f32, [rx, ry]: [f32; 2], dt: f32) -> f32 {
     yaw
 }
 
-fn acquire(yaw: f32, previous: u32, just_enabled: bool) -> Option<(u32, f32, [f32; 3])> {
+fn acquire(yaw: f32, previous: u32, just_enabled: bool, side: i8) -> Option<(u32, f32, [f32; 3])> {
     // Prefer an actor in front on the first press. After a kill the native
     // search with a zero cone searches the entire 15-unit radius.
     if (previous != 0 || just_enabled)
-        && let Some(hit) = target(yaw, previous, 90.)
+        && let Some(hit) = target(yaw, previous, 90., side)
     {
         return Some(hit);
     }
-    target(yaw, 0, 0.)
+    target(yaw, 0, 0., 0)
 }
 
 const fn toggle_lock(enabled: bool, held: bool, pressed: bool) -> bool {
@@ -411,8 +449,9 @@ pub(super) fn steer() -> bool {
     LOCK_MODE.store(mode, Relaxed);
     let just_enabled = mode && pad.lock && !view.held;
     view.held = pad.lock;
+    let side = switch_direction(&mut view.flick, pad.raw_right);
     let mut yaw = view.yaw.unwrap_or_else(|| real(0x6d1fa0));
-    if mode && let Some((identity, angle, point)) = acquire(yaw, view.target, just_enabled) {
+    if mode && let Some((identity, angle, point)) = acquire(yaw, view.target, just_enabled, side) {
         view.point = point;
         view.target = identity;
         yaw = angle;
@@ -776,6 +815,14 @@ const _: () = {
 };
 
 const _: () = {
+    let mut held = 0;
+    assert!(switch_direction(&mut held, [0.65, 0.75]) == 0);
+    assert!(switch_direction(&mut held, [0.7, 0.]) == 1);
+    assert!(switch_direction(&mut held, [0.4, 0.]) == 0);
+    assert!(switch_direction(&mut held, [1., 0.]) == 0);
+    assert!(switch_direction(&mut held, [-1., 0.]) == -1);
+    assert!(switch_direction(&mut held, [0., 0.]) == 0);
+    assert!(switch_direction(&mut held, [-1., 0.]) == -1);
     assert!(toggle_lock(false, false, true));
     assert!(toggle_lock(true, true, true));
     assert!(toggle_lock(true, true, false));
@@ -865,6 +912,15 @@ mod tests {
         assert_eq!(yaw, 350.5);
         assert_eq!(orbit(&mut view, yaw, [0.; 2], 0.1), yaw);
         assert_eq!(view.yaw, Some(yaw));
+    }
+
+    #[test]
+    fn switch_across_north_respects_screen_side_and_distance() {
+        assert_eq!(switch_rank(5., 355., 1, 4.), Some((10., 4.)));
+        assert_eq!(switch_rank(355., 5., -1, 4.), Some((10., 4.)));
+        assert_eq!(switch_rank(5., 355., -1, 4.), None);
+        assert_eq!(switch_rank(5., 185., 1, 4.), None);
+        assert_eq!(switch_rank(5., 5., 1, 4.), None);
     }
 
     #[test]
