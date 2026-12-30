@@ -192,8 +192,8 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
             // Reconstruct the world ray so the horizon and light stay
             // stationary as the camera turns. Fog is unused on clears.
             let v = draw.fog;
-            let x = (in.uv.x - 0.5) * draw.screen.x / draw.screen.y;
-            let y = 0.5 - in.uv.y;
+            let x = (in.uv.x - 0.5) * draw.screen.x / draw.screen.y * draw.fog_color.x;
+            let y = (0.5 - in.uv.y) * draw.fog_color.x;
             let forward = v.y - y * v.x;
             let ray = normalize(vec3<f32>(x*v.w - forward*v.z, x*v.z + forward*v.w, v.x + y*v.y));
             let elevation = smoothstep(-0.04, 0.39, ray.z);

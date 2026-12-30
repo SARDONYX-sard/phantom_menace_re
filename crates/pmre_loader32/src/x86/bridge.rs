@@ -380,6 +380,7 @@ fn expand_render_buffers() -> Result<(), String> {
     Ok(())
 }
 
+pub mod camera;
 pub mod cheats;
 pub mod controller;
 mod inventory;
@@ -534,6 +535,7 @@ fn perform(op: Op, arg: u32) -> u32 {
             );
         }
         FadeIn => {
+            controller::reset_camera();
             invoke!(0x439440, 1, 4f32.to_bits(), 0, 0, 0, 0);
             set(MENU, 0);
             set(STATE, 2);
@@ -622,7 +624,9 @@ fn perform(op: Op, arg: u32) -> u32 {
         RestoreDelta => set(DT, arg),
         Events => {
             FOG_RANGE.set((100, 0));
-            invoke!(0x43f689);
+            camera::begin();
+            controller::draw_world();
+            camera::project_target();
             return get(PAUSED);
         }
         Simulate => {
@@ -632,6 +636,7 @@ fn perform(op: Op, arg: u32) -> u32 {
         Render => {
             invoke!(0x402155);
             invoke!(0x46f379, 0, 17, get(DT));
+            camera::finish();
             return u32::from(get(0x6cf6d8) == 1 || get(0x884a48) != 0);
         }
         Delay => {

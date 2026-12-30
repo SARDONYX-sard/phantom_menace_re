@@ -10,6 +10,7 @@ struct View {
     yaw: Option<f32>,
     locked: bool,
     target: u32,
+    point: [f32; 3],
     held: bool,
 }
 thread_local! {static VIEW:Cell<View>=Cell::default();}
@@ -165,7 +166,7 @@ pub(super) fn refresh() {
 
 // Use the ranged attack search to acquire. Keep only an identity and
 // look it up in the live combat list before reading its position again.
-fn target(yaw: f32, identity: u32) -> Option<(u32, f32)> {
+fn target(yaw: f32, identity: u32) -> Option<(u32, f32, [f32; 3])> {
     let player = get(0x6d1d0c);
     let list = get(0x8a299c);
     if player == 0 || list == 0 {
@@ -207,14 +208,22 @@ fn target(yaw: f32, identity: u32) -> Option<(u32, f32)> {
     }
     // SAFETY: the player and the returned live combat object are both
     // owned by the current level and no update runs during these reads.
-    let delta = |offset: usize| unsafe {
-        (enemy as *const f32).add(offset).read_unaligned()
-            - (player as *const f32).add(offset).read_unaligned()
+    let position = |object: u32| unsafe {
+        (object as *const f32)
+            .add(6)
+            .cast::<[f32; 3]>()
+            .read_unaligned()
     };
-    let (dx, dy) = (delta(6), delta(7));
-    (0.001..=15.)
-        .contains(&dx.hypot(dy))
-        .then(|| (enemy, (-dx).atan2(dy).to_degrees().rem_euclid(360.)))
+    let [x, y, z] = position(enemy);
+    let [px, py, _] = position(player);
+    let (dx, dy) = (x - px, y - py);
+    (0.001..=15.).contains(&dx.hypot(dy)).then(|| {
+        (
+            enemy,
+            (-dx).atan2(dy).to_degrees().rem_euclid(360.),
+            [x, y, z + 0.6],
+        )
+    })
 }
 
 // Free movement turns toward the stick and synthesizes forward. A held
@@ -258,12 +267,7 @@ fn native_axis(axis: u32) -> f32 {
 
 // The mounted gun reads the same two axes as walking. Its elevation
 // control must not receive the synthetic forward key from free movement.
-const fn turret_aim(left: [f32; 2], right: [f32; 2]) -> Option<[f32; 2]> {
-    let [x, y] = if right[0] != 0. || right[1] != 0. {
-        right
-    } else {
-        left
-    };
+const fn turret_aim([x, y]: [f32; 2]) -> Option<[f32; 2]> {
     if x == 0. && y == 0. {
         None
     } else {
@@ -274,7 +278,7 @@ const fn turret_aim(left: [f32; 2], right: [f32; 2]) -> Option<[f32; 2]> {
 pub(super) extern "C" fn turret_axis(axis: u32) -> f32 {
     if active() {
         let pad = controls::sample();
-        if let Some(aim) = turret_aim(pad.left, pad.right) {
+        if let Some(aim) = turret_aim(pad.left) {
             return aim[axis as usize];
         }
     }
@@ -366,7 +370,7 @@ fn orbit(view: &mut View, yaw: f32, [rx, ry]: [f32; 2], dt: f32) -> f32 {
 }
 
 pub(super) fn steer() -> bool {
-    if !active() {
+    if !active() || mounted() {
         LOCKED.store(false, Relaxed);
         VIEW.set(View::default());
         return false;
@@ -382,7 +386,8 @@ pub(super) fn steer() -> bool {
     view.held = pad.lock;
     let mut yaw = view.yaw.unwrap_or_else(|| real(0x6d1fa0));
     if view.locked {
-        if let Some((identity, angle)) = target(yaw, view.target) {
+        if let Some((identity, angle, point)) = target(yaw, view.target) {
+            view.point = point;
             view.target = identity;
             yaw = angle;
             view.yaw = Some(angle);
@@ -428,6 +433,130 @@ pub(super) fn steer() -> bool {
     true
 }
 
+pub(super) fn lock_point() -> Option<[f32; 3]> {
+    let view = VIEW.get();
+    (view.locked && view.target != 0 && active() && !mounted()).then_some(view.point)
+}
+
+fn mounted() -> bool {
+    get(0x6d1d60) == va(0x4b7468)
+}
+
+#[derive(Default, Clone, Copy)]
+struct Look {
+    mounted: bool,
+    engaged: bool,
+    yaw: f32,
+    pitch: f32,
+}
+
+impl Look {
+    fn update(
+        &mut self,
+        gun: bool,
+        [x, y]: [f32; 2],
+        dt: f32,
+        [pitch, yaw]: [f32; 2],
+    ) -> Option<[f32; 2]> {
+        if gun != self.mounted {
+            *self = Self {
+                mounted: gun,
+                ..Self::default()
+            };
+        }
+        // Crossing the original angle must not cut back to the scripted
+        // camera position for one frame when reversing the stick.
+        self.engaged |= x != 0. || y != 0.;
+        if !self.engaged {
+            return None;
+        }
+        self.yaw = (self.yaw - x * 145. * dt) % 360.;
+        self.pitch = (self.pitch - y * 75. * dt).clamp(-90., 90.);
+        let angle = (pitch + 180.).rem_euclid(360.) - 180.;
+        let tilt = (angle + self.pitch).clamp(-85., -0.5);
+        self.pitch = tilt - angle;
+        Some([tilt.rem_euclid(360.), (yaw + self.yaw).rem_euclid(360.)])
+    }
+}
+
+thread_local! {
+    static LOOK: Cell<Look> = Cell::default();
+}
+
+pub(super) fn reset_camera() {
+    VIEW.set(View::default());
+    LOCKED.store(false, Relaxed);
+    LOOK.set(Look::default());
+}
+
+// Input mode 4 covers in-engine shots and dialogue. Normal gameplay can
+// skip a steering callback even while the stick is held, so a missed
+// callback must never select the close-up camera.
+const fn use_extra_look(gun: bool, input_mode: u32) -> bool {
+    gun || input_mode == 4
+}
+
+fn extra_look() -> Option<[f32; 2]> {
+    let gun = mounted();
+    if get(super::MENU) != 0
+        || get(super::PAUSED) != 0
+        || get(0x6cf6a0) != 0
+        || get(super::STATE) != 2
+        || !use_extra_look(gun, get(0x6d841c))
+        || !controls::enabled()
+    {
+        LOOK.set(Look::default());
+        return None;
+    }
+    let mut look = LOOK.get();
+    let angles = look.update(
+        gun,
+        controls::sample().right,
+        real(super::DT).clamp(0., 0.1),
+        camera_angles()?,
+    );
+    LOOK.set(look);
+    angles
+}
+
+// During a scripted shot or mounted gun sequence the normal player steering
+// callback may never run. Rebuild the matrix for visibility and rendering,
+// then give the script its original camera back before it advances.
+pub(super) fn draw_world() {
+    let angles = extra_look();
+    let Some([pitch, yaw]) = angles else {
+        invoke!(0x43f689);
+        return;
+    };
+    let camera = get(0x8a28dc);
+    let cam = camera as *mut [u32; 16];
+    // SAFETY: the live camera checked by camera_angles contains the mode,
+    // offset, pivot, eye and rotation in its first 16 words.
+    let original = unsafe { cam.read_unaligned() };
+    let mut orbit_cam = original;
+    // Scripted close-ups often place the original camera outside a
+    // window. Keep the orbit close to its subject in confined rooms.
+    let radius = if mounted() { FOLLOW_RADIUS } else { 1.05 };
+    // Use the same actor pivot as the follow callback at 0x449070.
+    if original[0] > 1 && get(0x4b7208) == va(0x6d1d00) {
+        orbit_cam[5..8].copy_from_slice(&[get(0x6d1e18), get(0x6d1e1c), get(0x6d1e20)]);
+    }
+    let [y, z] = camera_offset(pitch, radius);
+    orbit_cam[0] = 0;
+    orbit_cam[1] = 0;
+    orbit_cam[2] = y.to_bits();
+    orbit_cam[3] = z.to_bits();
+    orbit_cam[13] = pitch.to_bits();
+    orbit_cam[14] = yaw.to_bits();
+    // SAFETY: both calls are synchronous on the game thread. The camera
+    // belongs to the level and stays live during the visibility pass.
+    unsafe { cam.write_unaligned(orbit_cam) };
+    invoke!(0x4181a9, camera);
+    invoke!(0x43f689);
+    // SAFETY: restore the scripted camera before the next simulation pass.
+    unsafe { cam.write_unaligned(original) };
+}
+
 // Only the player's follow camera passes through this call.
 pub(super) extern "C" fn follow(context: u32, position: u32, heading: u32, turn: u32) -> u32 {
     if !active() {
@@ -466,8 +595,12 @@ pub(super) extern "C" fn interpolate(weight: f32, previous: f32, target: f32) ->
 // angular makes the radius independent of pitch, speed and level.
 const FOLLOW_RADIUS: f32 = 2.95;
 fn follow_offset(pitch: f32) -> [f32; 2] {
+    camera_offset(pitch, FOLLOW_RADIUS)
+}
+
+fn camera_offset(pitch: f32, radius: f32) -> [f32; 2] {
     let (s, c) = (pitch + 6.).to_radians().sin_cos();
-    [-FOLLOW_RADIUS * c, 1. - FOLLOW_RADIUS * s]
+    [-radius * c, 1. - radius * s]
 }
 
 pub(super) extern "C" fn pitch(angle: f32) -> f32 {
@@ -490,8 +623,7 @@ pub(super) extern "C" fn pitch(angle: f32) -> f32 {
 
 /// Match known outdoor clears only during player-controlled views.
 pub fn outdoor_sky(color: u32) -> Option<[f32; 4]> {
-    if VIEW.get().yaw.is_none()
-        || !active()
+    if ((VIEW.get().yaw.is_none() || !active()) && !LOOK.get().engaged)
         || !matches!(
             (get(super::LEVEL), color),
             (1, 0xffba792c)
@@ -548,17 +680,53 @@ const _: () = {
 };
 
 const _: () = {
-    assert!(turret_aim([0.; 2], [0.; 2]).is_none());
-    let up = turret_aim([0., -1.], [0.; 2]).unwrap();
-    let down = turret_aim([0., 1.], [0.; 2]).unwrap();
-    let right = turret_aim([0., -1.], [1., 0.]).unwrap();
+    assert!(turret_aim([0.; 2]).is_none());
+    let up = turret_aim([0., -1.]).unwrap();
+    let down = turret_aim([0., 1.]).unwrap();
+    let right = turret_aim([1., 0.]).unwrap();
     assert!(up[1] < 0. && down[1] > 0.);
     assert!(right[0] < 0. && right[1] == 0.);
+};
+
+const _: () = {
+    assert!(!use_extra_look(false, 0));
+    assert!(!use_extra_look(false, u32::MAX));
+    assert!(use_extra_look(false, 4));
+    assert!(use_extra_look(true, 0));
 };
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reversing_the_stick_keeps_the_same_camera_at_zero_offset() {
+        for gun in [false, true] {
+            let mut look = Look::default();
+            let base = [340., 10.];
+            look.update(gun, [1., -1.], 0.1, base);
+            assert_eq!(look.update(gun, [-1., 1.], 0.1, base), Some(base));
+            assert_eq!(look.update(gun, [0.; 2], 0.1, base), Some(base));
+        }
+    }
+
+    #[test]
+    fn look_tracks_the_script_and_resets_on_mount_and_dismount() {
+        let mut look = Look::default();
+        let base = [340., 10.];
+        assert_eq!(look.update(false, [0.; 2], 0.1, base), None);
+        assert_eq!(
+            look.update(false, [1., -1.], 0.1, base),
+            Some([347.5, 355.5])
+        );
+        assert_eq!(
+            look.update(false, [0.; 2], 0.1, [345., 20.]),
+            Some([352.5, 5.5])
+        );
+        assert_eq!(look.update(true, [0.; 2], 0.1, base), None);
+        assert_eq!(look.update(true, [-1., 1.], 0.1, base), Some([332.5, 24.5]));
+        assert_eq!(look.update(false, [0.; 2], 0.1, base), None);
+    }
 
     #[test]
     fn rope_release_requires_a_new_press() {

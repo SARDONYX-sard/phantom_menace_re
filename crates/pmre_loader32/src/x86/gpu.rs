@@ -1245,6 +1245,7 @@ pub fn clear(target: &ComRef<Surface>, rects: &[D3dRect], flags: u32, color: u32
         {
             u.flags |= F_OUTDOOR_SKY;
             u.fog = view;
+            u.fog_color[0] = super::bridge::camera::sky_scale();
         }
         let mut c = unpack_color(color);
         c[3] = 1.0;

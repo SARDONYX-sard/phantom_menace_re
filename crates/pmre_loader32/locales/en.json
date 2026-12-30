@@ -213,6 +213,7 @@
     "native_resolution": "As in OBI.INI",
     "resolution_hint": "Menus and subtitles keep their pixel size, so a higher\nresolution makes them smaller. For sharp 3D with full-size\nmenus, use 640x480 and raise Internal resolution instead.\nApplies the next time the game starts.",
     "title": "Display",
+    "zoom": "Zoom",
     "draw_distance": "Draw distance",
     "distance_hint": "Modern controls only. 100% restores the original range.\nLonger distances can reduce frame rate.",
     "internal_resolution": "Internal resolution",

@@ -244,6 +244,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     // Scripted runs are tests: they stay silent.
     let scripted = args.script.is_some();
     dsound::set_master(settings.volume, settings.muted || scripted);
+    bridge::camera::set_zoom(settings.zoom);
     bridge::set_draw_distance(settings.draw_distance);
     gpu::set_scale(settings.render_scale);
     tweaks::set_fps60(settings.fps60);

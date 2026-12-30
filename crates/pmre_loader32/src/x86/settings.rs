@@ -82,6 +82,7 @@ pub struct Settings {
     /// GPU internal resolution as a multiple of the game's.
     pub render_scale: u32,
     pub draw_distance: u32,
+    pub zoom: u32,
     /// Smooth (linear) scaling of the picture to the window.
     pub smooth: bool,
     /// 0 = original, 1 = Scale2x, 7..=17 = Lanczos3 2..=12 (2..=6 retired).
@@ -117,6 +118,7 @@ impl Default for Settings {
             infinite_jump: false,
             air_noclip: false,
             render_scale: 2,
+            zoom: 100,
             draw_distance: super::bridge::DEFAULT_DISTANCE,
             smooth: true,
             texture_filter: 0,
@@ -209,6 +211,14 @@ fn parse(text: &str) -> Settings {
             "pad_navigation" => settings.controls.parse_navigation(value),
             "pad_chords" => settings.controls.parse_chords(value),
             "volume" => settings.volume = number.map_or(settings.volume, |v| v.min(100)),
+            "zoom" => {
+                if let Some(v) = number {
+                    settings.zoom = v.clamp(
+                        super::bridge::camera::MIN_ZOOM,
+                        super::bridge::camera::MAX_ZOOM,
+                    );
+                }
+            }
             "draw_distance" => {
                 if let Some(v) = number {
                     settings.draw_distance = v.clamp(100, super::bridge::MAX_DISTANCE);
@@ -266,7 +276,7 @@ fn encode(settings: &Settings) -> String {
         .game_resolution
         .map_or_else(|| "obi.ini".to_owned(), |(w, h)| format!("{w}x{h}"));
     let mut text = format!(
-        "volume={}\nmuted={}\nshow_fps={}\nfps60={}\ngod_mode={}\ninfinite_jump={}\nair_noclip={}\nauto_start={}\nhd_subtitles={}\ntext_height={}\nrender_scale={}\ndraw_distance={}\nsmooth={}\ntexture_filter={}\nkeep_aspect={}\ngame_resolution={}\n",
+        "volume={}\nmuted={}\nshow_fps={}\nfps60={}\ngod_mode={}\ninfinite_jump={}\nair_noclip={}\nauto_start={}\nhd_subtitles={}\ntext_height={}\nrender_scale={}\ndraw_distance={}\nzoom={}\nsmooth={}\ntexture_filter={}\nkeep_aspect={}\ngame_resolution={}\n",
         settings.volume,
         u8::from(settings.muted),
         u8::from(settings.show_fps),
@@ -279,6 +289,7 @@ fn encode(settings: &Settings) -> String {
         settings.text_height,
         settings.render_scale,
         settings.draw_distance,
+        settings.zoom,
         u8::from(settings.smooth),
         settings.texture_filter,
         u8::from(settings.keep_aspect),
@@ -359,6 +370,10 @@ mod tests {
         assert_eq!(parse("draw_distance=90").draw_distance, 100);
         assert_eq!(parse("draw_distance=999").draw_distance, 400);
         s.draw_distance = 175;
+        assert_eq!(s.zoom, 100);
+        assert_eq!(parse("zoom=0").zoom, 60);
+        assert_eq!(parse("zoom=200").zoom, 160);
+        s.zoom = 125;
         assert!(s.hd_subtitles);
         s.hd_subtitles = false;
         assert!(!s.god_mode && !s.infinite_jump);

@@ -245,6 +245,27 @@ impl LoaderApp {
                                 });
                             },
                         );
+                        quick_control(
+                            ui,
+                            format!("{} {}%", tr(Msg::DisplayZoom), s.zoom),
+                            Msg::DisplayZoom,
+                            Color32::from_rgb(255, 179, 144),
+                            |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.add(
+                                        egui::Slider::new(
+                                            &mut s.zoom,
+                                            super::bridge::camera::MIN_ZOOM
+                                                ..=super::bridge::camera::MAX_ZOOM,
+                                        )
+                                        .suffix("%"),
+                                    );
+                                    if ui.small_button("100%").clicked() {
+                                        s.zoom = 100;
+                                    }
+                                });
+                            },
+                        );
                         if ui.available_width() > 320.0 {
                             let label = if s.texture_filter == 0 {
                                 tr(Msg::DisplayTextureFilter)
@@ -1272,6 +1293,7 @@ impl eframe::App for LoaderApp {
         super::gamepad::controls::configure(self.settings.controls);
         super::gamepad::set_active(game_focus && !self.scripted && !guest);
         super::input::poll_pad();
+        super::bridge::camera::set_zoom(self.settings.zoom);
         super::bridge::set_draw_distance(self.settings.draw_distance);
         super::gpu::set_scale(self.settings.render_scale);
         super::gpu::set_texture_filter(self.settings.texture_filter);
@@ -1324,6 +1346,9 @@ impl eframe::App for LoaderApp {
                             .inner;
                         if !guest && super::tweaks::menu_pointer_origin().is_none() {
                             let rect = egui::Rect::from_center_size(response.rect.center(), shown);
+                            if state == GameState::Running && !present::paused() {
+                                super::bridge::camera::paint(&ui.painter_at(rect), rect);
+                            }
                             self.subtitles.paint(
                                 &ui.painter_at(rect),
                                 rect,
